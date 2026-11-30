@@ -1,0 +1,65 @@
+import {DurableObject} from 'cloudflare:workers';
+import {gameAuth,gameUser} from './auth.js';
+import {begin,view,act,milestones} from './game-public/rules.js';
+const game='word-magic';
+const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
+const wallet=(env,path,data)=>env.BALAGAN_WALLET.fetch(new Request('https://wallet.internal/'+path,{method:'POST',body:JSON.stringify({game,...data})}));
+export default {
+ async fetch(req,env){
+  const url=new URL(req.url),path=url.pathname;
+  if(path.startsWith('/auth/'))return await gameAuth(req,env,game)??json({},404);
+  if(!path.startsWith('/api/'))return env.ASSETS.fetch(req);
+  if(!['/api/session','/api/run','/api/start','/api/cast'].includes(path))return json({},404);
+  const isPost=path==='/api/start'||path==='/api/cast';
+  if(req.method!==(isPost?'POST':'GET'))return json({},405);
+  if(isPost&&req.headers.get('Origin')!==url.origin)return json({},403);
+  const user=await gameUser(req,env,game).catch(()=>null);
+  if(path==='/api/session')return json({username:user?.username??null});
+  if(!user)return json({error:'Sign in with Balagan to play the daily run.'},401);
+  const day=new Date().toISOString().slice(0,10);
+  const body=isPost?await req.json().catch(()=>null):null;
+  return env.RUNS.get(env.RUNS.idFromName(user.id+':'+day)).fetch('https://run'+path,{method:'POST',body:JSON.stringify({id:user.id,body})});
+ }
+};
+export class DailyRun extends DurableObject {
+ constructor(ctx,env){
+  super(ctx,env);this.sql=ctx.storage.sql;
+  this.sql.exec('CREATE TABLE IF NOT EXISTS run (id INTEGER PRIMARY KEY, data TEXT NOT NULL)');
+ }
+ read(){const row=this.sql.exec('SELECT data FROM run WHERE id=1').toArray()[0];return row?JSON.parse(row.data):null;}
+ save(r){this.sql.exec('INSERT OR REPLACE INTO run VALUES (1,?)',JSON.stringify(r));}
+ async fetch(req){
+  const path=new URL(req.url).pathname,{id,body}=await req.json();
+  let run=this.read();
+  if(path==='/api/start'&&!run?.state){
+   if(!run){run={id,receipt:crypto.randomUUID(),paid:[],seq:0};this.save(run);}
+   const response=await wallet(this.env,'entry',{userId:id,runId:run.receipt}).catch(()=>null);
+   if(!response?.ok)return json({error:response?.status===402?'You need 15 Balagan tokens.':'Wallet unavailable. Try again.'},response?.status===402?402:503);
+   run=this.read();
+   if(!run.state){run.state=begin(crypto.getRandomValues(new Uint32Array(1))[0]);this.save(run);}
+  }
+  if(path==='/api/cast'){
+   if(!run?.state||body?.seq!==run.seq||!act(run.state,body?.choice))return json({error:'That hand has changed.'},409);
+   run.seq++;this.save(run);
+  }
+  if(run?.state){
+   const pending=Object.keys(milestones).some(at=>run.state.cleared>=at&&!run.paid.includes(at));
+   if(pending){const alarm=await this.ctx.storage.getAlarm();if(alarm===null)await this.ctx.storage.setAlarm(Date.now()+100);}
+  }
+  return json({run:run?.state?{...view(run.state),seq:run.seq,credited:run.paid.reduce((n,at)=>n+milestones[at],0)}:null});
+ }
+ async alarm(){
+  const run=this.read();
+  if(!run?.state)return;
+  for(const at of Object.keys(milestones)){
+   if(run.state.cleared<at||run.paid.includes(at))continue;
+   const result=await wallet(this.env,'word-reward',{userId:run.id,runId:run.receipt,milestone:Number(at)}).catch(()=>null);
+   if(result?.ok){
+    const current=this.read();
+    if(!current.paid.includes(at)){current.paid.push(at);this.save(current);}
+   }
+  }
+  const current=this.read();
+  if(Object.keys(milestones).some(at=>current.state.cleared>=at&&!current.paid.includes(at)))await this.ctx.storage.setAlarm(Date.now()+15000);
+ }
+}
