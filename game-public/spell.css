@@ -28,3 +28,12 @@ progress { display:block; width:100%; accent-color:#8dc6a6; }
 #notice { color:#ffcbac; }
 details { margin-top:1rem; color:#e9d9c3; }
 @media(max-width:680px) { #intro { grid-template-columns:1fr; } .cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+.arena-stage { position:relative; }
+.arena-effects { position:absolute; inset:0; z-index:1; overflow:hidden; border-radius:.65rem; pointer-events:none; }
+.arena-effects canvas { position:absolute; inset:0; border:0; height:100%; }
+.spell-cue { position:absolute; top:10%; left:50%; transform:translateX(-50%); min-width:8rem; max-width:90%; padding:.3rem .7rem; border:1px solid var(--effect); border-radius:.5rem; background:#201a32ed; color:var(--effect); text-align:center; font-size:clamp(.78rem,2vw,1.15rem); }
+.spell-cue strong,.spell-cue span { display:block; }
+.spell-cue span { color:#fff2d7; }
+.card[aria-pressed="true"] { outline:2px solid var(--spell); outline-offset:2px; background:#493951; }
+.discard { background:#2e263b; color:#f0ddc2; }

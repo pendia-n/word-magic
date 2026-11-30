@@ -30,17 +30,20 @@
 		"typescript": "5.9.3",
 		"typescript-eslint": "8.48.0",
 		"vite": "^7.0.0",
-		"wrangler": "4.169.0"
+		"wrangler": "4.169.0",
+		"esbuild": "0.28.2",
+		"three": "0.186.1"
 	},
 	"private": true,
 	"scripts": {
-		"build": "node --check worker.js && node --check game-public/rules.js && node --check game-public/spell.js",
+		"build": "node --check worker.js && node --check game-public/rules.js && node --check game-public/spell.js && npm run build:vfx",
 		"cf-typegen": "wrangler types",
 		"check": "npm run build && wrangler deploy --dry-run",
 		"deploy": "wrangler deploy",
 		"dev": "wrangler dev",
 		"lint": "eslint .",
-		"preview": "wrangler dev"
+		"preview": "wrangler dev",
+		"build:vfx": "esbuild client/spell-fx.js --bundle --minify --format=esm --target=es2022 --outfile=game-public/spell-fx.js"
 	},
 	"type": "module"
 }

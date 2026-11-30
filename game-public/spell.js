@@ -1,9 +1,9 @@
-import {begin,act,view} from './rules.js';
+import {begin,act,view} from './rules.js?v=3';
 const $=id=>document.getElementById(id);
 const hue={Water:'#8bd5ed',Fire:'#ffa681',Earth:'#e5c286',Metal:'#d5d4ef',Wood:'#99d5a5'};
 const symbols={Water:'💧',Fire:'🔥',Earth:'◈',Metal:'⛓',Wood:'🌿'};
 const icons={Heal:'♨',Defend:'⛨',Attack:'⚔'};
-let mode='',practice,state,busy=false,account=null;
+let mode='',practice,state,busy=false,account=null,selected=null,fx;
 function renderScene(canvas,seed,level=1,element='Fire'){
  const c=canvas.getContext('2d');
  let r=seed>>>0;
@@ -57,23 +57,50 @@ function draw(){
  $('life').max=state.max;$('life').value=state.hp;
  $('foe').max=state.enemyMax;$('foe').value=state.enemy;
  $('events').textContent=state.log+(state.earned&&mode==='daily'?' · '+state.earned+' tokens earned.':'');
- $('hand').textContent=state.ended?(state.cleared===100?'All levels cleared':'Run ended'):'Hand '+(state.hand+1)+' of 5';
- $('discard').hidden=state.ended;$('discard').disabled=busy||state.hand===4;
+ $('hand').textContent=state.ended?(state.cleared===100?'All levels cleared':'Run ended'):
+  state.cards.length+' in hand · '+state.deckLeft+' in draw pile';
+ $('actions').hidden=state.ended;
+ $('back').disabled=busy;
+ updateSelection();
  if(lastScene!==state.scene||lastLevel!==state.level){renderScene($('arena'),state.scene,state.level,Object.keys(hue)[state.scene%5]);lastScene=state.scene;lastLevel=state.level;}
  $('cards').replaceChildren(...state.cards.map((spell,index)=>{
   const b=document.createElement('button'),title=document.createElement('strong'),caption=document.createElement('small');
-  b.type='button';b.className='card';b.disabled=busy;b.style.setProperty('--spell',hue[spell.element]);
+  b.type='button';b.className='card';b.disabled=busy;b.setAttribute('aria-pressed',String(selected===index));b.style.setProperty('--spell',hue[spell.element]);
   title.textContent=symbols[spell.element]+' '+spell.name;caption.textContent=icons[spell.kind]+' '+spell.kind+' · '+spell.power;
-  b.append(title,caption);b.onclick=()=>void choose(index);return b;
+  b.append(title,caption);b.onclick=()=>{selected=index;updateSelection();};return b;
  }));
 }
-async function choose(choice){
- if(busy||!mode||state.ended)return;
- if(mode==='practice'){act(practice,choice);state=view(practice);draw();return;}
- busy=true;for(const button of $('cards').children)button.disabled=true;$('discard').disabled=true;announce('');
- try{state=(await api('cast',{seq:state.seq,choice})).run;}
- catch(error){announce(error.message);try{state=(await api('run')).run??state;}catch{}}
- finally{busy=false;draw();}
+function updateSelection(){
+ const allowed=!busy&&selected!==null;
+ $('discard').disabled=!allowed;$('cast').disabled=!allowed;
+ Array.from($('cards').children).forEach((button,index)=>button.setAttribute('aria-pressed',String(index===selected)));
+}
+async function choose(action){
+ if(busy||!mode||state.ended||selected===null)return;
+ const choice=selected;
+ busy=true;
+ for(const button of $('cards').children)button.disabled=true;
+ $('back').disabled=true;
+ updateSelection();announce('');
+ try{
+  let next;
+  if(mode==='practice'){
+   act(practice,choice,action);
+   next=view(practice);
+  }else next=(await api('cast',{seq:state.seq,choice,action})).run;
+  try{
+   if(next.effects?.length){
+    if(!fx){
+     const {makeSpellEffects}=await import('./spell-fx.js?v=3');
+     fx=makeSpellEffects($('vfx'));
+    }
+    for(const effect of next.effects)await fx.play(effect);
+   }
+  }finally{state=next;}
+ }catch(error){
+  announce(error.message);
+  if(mode==='daily')try{state=(await api('run')).run??state;}catch{}
+ }finally{busy=false;selected=null;draw();}
 }
 async function refresh(){
  try{
@@ -86,16 +113,17 @@ async function refresh(){
   }
  }catch(error){$('account').textContent=error.message;$('signin').hidden=false;}
 }
-$('practice').onclick=()=>{practice=begin(crypto.getRandomValues(new Uint32Array(1))[0]);mode='practice';state=view(practice);announce('');draw();};
+$('practice').onclick=()=>{practice=begin(crypto.getRandomValues(new Uint32Array(1))[0]);mode='practice';selected=null;state=view(practice);announce('');draw();};
 $('daily').onclick=async()=>{
  if(busy)return;busy=true;$('daily').disabled=true;announce('');
  try{
   const saved=(await api('run')).run;
   if(!saved&&!window.confirm('Spend 15 Balagan tokens on today’s run?'))return;
-  state=saved??(await api('start',{})).run;mode='daily';
+  state=saved??(await api('start',{})).run;selected=null;mode='daily';
  }catch(error){announce(error.message);}
  finally{busy=false;$('daily').disabled=false;draw();}
 };
 $('back').onclick=()=>{if(busy)return;mode='';draw();void refresh();};
-$('discard').onclick=()=>void choose(-1);
+$('discard').onclick=()=>void choose('discard');
+$('cast').onclick=()=>void choose('cast');
 void refresh();

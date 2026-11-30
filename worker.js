@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers';
 import {gameAuth,gameUser} from './auth.js';
-import {begin,view,act,milestones} from './game-public/rules.js';
+import {begin,view,act,milestones,upgrade} from './game-public/rules.js';
 const game='word-magic';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const wallet=(env,path,data)=>env.BALAGAN_WALLET.fetch(new Request('https://wallet.internal/'+path,{method:'POST',body:JSON.stringify({game,...data})}));
@@ -38,8 +38,9 @@ export class DailyRun extends DurableObject {
    run=this.read();
    if(!run.state){run.state=begin(crypto.getRandomValues(new Uint32Array(1))[0]);this.save(run);}
   }
+  if(run?.state&&!run.state.handCards){upgrade(run.state);this.save(run);}
   if(path==='/api/cast'){
-   if(!run?.state||body?.seq!==run.seq||!act(run.state,body?.choice))return json({error:'That hand has changed.'},409);
+   if(!run?.state||body?.seq!==run.seq||!act(run.state,body?.choice,body?.action))return json({error:'That hand has changed.'},409);
    run.seq++;this.save(run);
   }
   if(run?.state){

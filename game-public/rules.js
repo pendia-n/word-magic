@@ -37,55 +37,143 @@ function deck(s){
  return cards;
 }
 export const maxHealth=level=>300+level*16;
+export const deckSize=50;
+export const handSize=5;
 function open(s,level,fraction=1){
- s.level=level;s.max=maxHealth(level);
+ s.level=level;
+ s.max=maxHealth(level);
  s.enemyMax=Math.round(s.max*(level>=90?1.2:1));
  s.hp=Math.max(1,Math.round(s.max*fraction));
- s.enemy=s.enemyMax;s.hand=0;s.playerShield=0;s.enemyShield=0;
- s.cards=deck(s);s.foe=deck(s);s.scene=roll(s,0x7fffffff);
+ s.enemy=s.enemyMax;
+ s.playerShield=0;
+ s.enemyShield=0;
+ s.cards=deck(s);
+ s.foe=deck(s);
+ s.scene=roll(s,0x7fffffff);
+ deal(s,0);
  return s;
 }
-export function begin(seed){
- return open({rng:seed>>>0||1,cleared:0,ended:false,log:'Choose a spell.'},1);
+
+function deal(s,offset){
+ s.handCards=s.cards.slice(offset,offset+handSize);
+ s.foeHand=s.foe.slice(offset,offset+handSize);
+ s.cursor=Math.min(deckSize,offset+handSize);
+ s.foeCursor=s.cursor;
 }
+
+export function begin(seed){
+ return open({rng:seed>>>0||1,cleared:0,ended:false,log:'Select a spell to cast or discard.',effects:[]},1);
+}
+
+// Paid runs from the previous rules retain their stats and skip the hands already used.
+export function upgrade(s){
+ if(s.handCards)return;
+ deal(s,Math.min(deckSize,(s.hand??0)*handSize));
+ delete s.hand;
+ s.effects=[];
+ if(!s.ended)checkDeck(s);
+}
+
 export function view(s){
- const {level,max,enemyMax,hp,enemy,hand,playerShield,enemyShield,scene,cleared,ended,log}=s;
- return {level,max,enemyMax,hp,enemy,hand,playerShield,enemyShield,scene,cleared,ended,log,
-  cards:ended?[]:s.cards.slice(hand*5,hand*5+5),
+ upgrade(s);
+ const {level,max,enemyMax,hp,enemy,playerShield,enemyShield,scene,cleared,ended,log,effects}=s;
+ return {level,max,enemyMax,hp,enemy,playerShield,enemyShield,scene,cleared,ended,log,effects,
+  deckLeft:s.cards.length-s.cursor,
+  cards:ended?[]:s.handCards,
   earned:Object.entries(milestones).reduce((sum,[at,amount])=>sum+(cleared>=at?amount:0),0)};
 }
+
+const scaledPower=(s,c)=>Math.round(c.power*s.max/470);
+const attackPower=(s,c,enemy=false)=>Math.round(scaledPower(s,c)*(enemy ? .59+s.level*.0038 : 1.92));
+
 function cast(s,c,enemy){
  const hp=enemy?'enemy':'hp',max=enemy?'enemyMax':'max',own=enemy?'enemyShield':'playerShield';
  const opponent=enemy?'hp':'enemy',guard=enemy?'playerShield':'enemyShield';
- const scaled=Math.round(c.power*s.max/470);
- if(c.kind==='Heal'){const restored=Math.min(s[max]-s[hp],Math.round(scaled*(enemy?1:1.92)));s[hp]+=restored;return 'healed '+restored;}
- if(c.kind==='Defend'){s[own]=Math.min(s.max*.75,(s[own]+scaled*(enemy?.8:1.55))|0);return 'raised a ward';}
- const damage=Math.round(scaled*(enemy ? .59+s.level*.0038 : 1.92));
- const blocked=Math.min(damage,s[guard]);s[guard]-=blocked;s[opponent]=Math.max(0,s[opponent]-damage+blocked);
- return 'dealt '+(damage-blocked);
+ const scaled=scaledPower(s,c), effect={kind:c.kind,element:c.element,name:c.name,side:enemy?'rival':'player'};
+ if(c.kind==='Heal'){
+  effect.amount=Math.min(s[max]-s[hp],Math.round(scaled*(enemy?1:1.92)));
+  s[hp]+=effect.amount;
+ }else if(c.kind==='Defend'){
+  const prior=s[own];
+  s[own]=Math.min(Math.floor(s.max*.75),Math.floor(prior+scaled*(enemy ? .8 : 1.55)));
+  effect.amount=s[own]-prior;
+ }else{
+  const damage=attackPower(s,c,enemy);
+  effect.blocked=Math.min(damage,s[guard]);
+  const dealt=damage-effect.blocked;
+  effect.amount=Math.min(dealt,s[opponent]);
+  s[guard]-=effect.blocked;
+  s[opponent]-=effect.amount;
+ }
+ s.effects.push(effect);
+ return effect;
 }
-function finish(s,won){
- if(!won){s.ended=true;s.log+=' You fell at level '+s.level+'.';return;}
+
+function describe(effect){
+ const what=effect.kind==='Heal'?'restores '+effect.amount+' HP':
+  effect.kind==='Defend'?'adds '+effect.amount+' Ward':
+  'hits for '+effect.amount+(effect.blocked?' after '+effect.blocked+' blocked':'');
+ return effect.name+' '+what+'.';
+}
+
+function defeat(s,reason){
+ s.ended=true;
+ s.log+=(s.log?' ':'')+reason+' Your run ended at level '+s.level+'.';
+}
+
+function checkDeck(s){
+ const remaining=s.handCards.concat(s.cards.slice(s.cursor)).filter(c=>c.kind==='Attack');
+ if(!remaining.length){
+  defeat(s,'You have no attack cards left.');
+  return;
+ }
+ // Even with no future healing or wards, these attacks cannot beat the rival.
+ const damage=remaining.reduce((total,c)=>total+attackPower(s,c),0);
+ if(damage<s.enemy+s.enemyShield)defeat(s,'Your remaining attacks cannot break through the rival’s health and Ward.');
+}
+
+function victory(s){
  s.cleared=s.level;
  if(s.level===100){s.ended=true;s.log+=' All 100 levels cleared.';return;}
  const carry=s.level>=80?s.hp/s.max:1;
  const message=s.log+' Level '+s.level+' cleared.';
- open(s,s.level+1,carry);s.log=message;
+ open(s,s.level+1,carry);
+ s.log=message;
 }
-export function act(s,choice){
- if(s.ended||!Number.isInteger(choice)||choice< -1||choice>4||(choice===-1&&s.hand===4))return false;
- const hand=s.hand*5;
- if(choice===-1){
-  s.hand++;s.log='Hand discarded. A fresh hand is ready.';return true;
+
+function removeCard(s,enemy,index){
+ const hand=enemy?s.foeHand:s.handCards;
+ const deck=enemy?s.foe:s.cards,cursor=enemy?'foeCursor':'cursor';
+ if(s[cursor]<deck.length)hand[index]=deck[s[cursor]++];
+ else hand.splice(index,1);
+}
+
+export function act(s,index,action='cast'){
+ upgrade(s);
+ if(s.ended||!Number.isInteger(index)||index<0||index>=s.handCards.length||!['cast','discard'].includes(action))return false;
+ const own=s.handCards[index];
+ const willDraw=s.cursor<s.cards.length;
+ s.effects=[];
+ removeCard(s,false,index);
+ if(action==='discard'){
+  s.log='Discarded '+own.name+(willDraw?' and drew one replacement.':'. The draw pile is empty.');
+  checkDeck(s);
+  return true;
  }
- const own=s.cards[hand+choice], enemyCards=s.foe.slice(hand,hand+5);
- const preference=s.enemy/s.enemyMax<.4?['Heal','Attack','Defend']:['Attack','Defend','Heal'];
- const foe=enemyCards.slice().sort((a,b)=>preference.indexOf(a.kind)-preference.indexOf(b.kind)||b.power-a.power)[0];
- s.log=own.name+' '+cast(s,own,false)+'.';
- if(s.enemy<=0){finish(s,true);return true;}
- s.log+=' The opponent '+cast(s,foe,true)+' with '+foe.name+'.';
- if(s.hp<=0){finish(s,false);return true;}
- s.hand++;
- if(s.hand>=5)finish(s,s.hp/s.max>s.enemy/s.enemyMax);
+ s.log=describe(cast(s,own,false));
+ if(s.enemy===0){victory(s);return true;}
+ if(s.foeHand.length){
+  const preference=s.enemy/s.enemyMax<.4?['Heal','Attack','Defend']:['Attack','Defend','Heal'];
+  const index=s.foeHand.reduce((best,c,i)=>{
+   const incumbent=s.foeHand[best];
+   const order=preference.indexOf(c.kind)-preference.indexOf(incumbent.kind);
+   return order<0||(order===0&&c.power>incumbent.power)?i:best;
+  },0);
+  const foe=s.foeHand[index];
+  removeCard(s,true,index);
+  s.log+=' Rival: '+describe(cast(s,foe,true));
+ }
+ if(s.hp===0)defeat(s,'The rival defeated you.');
+ else checkDeck(s);
  return true;
 }
