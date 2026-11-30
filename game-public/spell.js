@@ -36,7 +36,7 @@ function renderScene(canvas,seed,level=1,element='Fire'){
  for(const dx of [-.23,.23]){c.fillStyle=accent;c.fillRect(dx*size-4,-53,10,6);}
  for(let i=0;i<3;i++){const side=i%2?-1:1;polygon([[side*size*.5,-18-i*22],[side*size*(1.04+random()*.28),-49-i*21],[side*size*.62,-4-i*22]],accent);}
  c.restore();
- c.font='700 15px system-ui';c.fillStyle='#fff0d4';c.fillText('LEVEL '+level,19,29);
+ c.font='700 15px system-ui';c.fillStyle='#fff0d4';c.fillText(window.balaganText?.('Level '+level)??'LEVEL '+level,19,29);
 }
 renderScene($('cover'),583201,1,'Fire');
 async function api(path,body){
@@ -118,7 +118,7 @@ $('daily').onclick=async()=>{
  if(busy)return;busy=true;$('daily').disabled=true;announce('');
  try{
   const saved=(await api('run')).run;
-  if(!saved&&!window.confirm('Spend 15 Balagan tokens on today’s run?'))return;
+  if(!saved&&!window.confirm(window.balaganText?.('Spend 15 Balagan tokens on today’s run?')??'Spend 15 Balagan tokens on today’s run?'))return;
   state=saved??(await api('start',{})).run;selected=null;mode='daily';
  }catch(error){announce(error.message);}
  finally{busy=false;$('daily').disabled=false;draw();}
@@ -127,3 +127,6 @@ $('back').onclick=()=>{if(busy)return;mode='';draw();void refresh();};
 $('discard').onclick=()=>void choose('discard');
 $('cast').onclick=()=>void choose('cast');
 void refresh();
+
+// Canvas captions need a redraw when language changes.
+document.addEventListener('balagan-language',()=>{lastScene=null;draw();});
