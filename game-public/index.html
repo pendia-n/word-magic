@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Word Magic · Balagan</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/word.svg" type="image/svg+xml"><link rel="stylesheet" href="/spell.css?v=3"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Word Magic · Balagan</title><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/word.svg" type="image/svg+xml"><link rel="stylesheet" href="/spell.css?v=3"><script src="https://balagan.live/locale.js" defer></script></head>
 <body><header><a href="https://balagan.live/#games">← Balagan</a><strong><img src="/word.svg" width="36" height="36" alt=""> Word Magic</strong></header>
 <main><section id="intro"><canvas id="cover" width="820" height="390" aria-label="An elemental rival in a moonlit arena"></canvas>
 <div class="intro-copy"><h1>Word Magic</h1><p>Face a new rival at every level. Choose one spell from each hand to heal, ward, or strike.</p>
-<div class="buttons"><button id="practice">Practice free</button><button id="daily" hidden>Start daily run · 15 tokens</button><a id="signin" href="/auth/start" hidden>Sign in with Balagan</a></div>
+<div class="buttons"><button id="practice" data-l10n="Practice free">Practice free</button><button id="daily" hidden data-l10n="Start daily run · 15 tokens">Start daily run · 15 tokens</button><a id="signin" href="/auth/start" hidden data-l10n="Sign in with Balagan">Sign in with Balagan</a></div>
 <p id="account" role="status">Checking Balagan sign-in…</p>
 <details><summary>How to play and earn</summary><p>Each duel has 50 cards. Select a card to cast it or discard only that card and draw one replacement. When the draw pile is empty, play the cards still in your hand. You lose if your remaining attacks cannot take down the rival.</p><p>From level 81 onward, your remaining health percentage carries forward. From level 90, the rival has 20% more maximum health.</p><p>One paid run per UTC day. Clear levels 20, 60, 80, and 100 to earn 5, 15, 30, and 80 tokens respectively. Practice has no token rewards.</p></details></div></section>
-<section id="game" hidden><div class="hud"><strong id="level"></strong><span id="mode"></span><button id="back">Back</button></div>
+<section id="game" hidden><div class="hud"><strong id="level"></strong><span id="mode"></span><button id="back" data-l10n="Back">Back</button></div>
 <div class="health"><label>You <span id="hp"></span><progress id="life"></progress></label><label>Rival <span id="enemy"></span><progress id="foe"></progress></label></div>
 <div id="stage" class="arena-stage"><canvas id="arena" width="820" height="390" aria-label="Procedurally illustrated spell arena"></canvas><div id="vfx" class="arena-effects"><div class="spell-cue" hidden aria-hidden="true"><strong></strong><span></span></div></div></div>
-<p id="events" role="status"></p><div class="hud"><strong id="hand"></strong><div id="actions" class="buttons"><button id="discard" class="discard" disabled>Discard card</button><button id="cast" disabled>Cast spell</button></div></div>
+<p id="events" role="status"></p><div class="hud"><strong id="hand"></strong><div id="actions" class="buttons"><button id="discard" class="discard" disabled data-l10n="Discard card">Discard card</button><button id="cast" disabled data-l10n="Cast spell">Cast spell</button></div></div>
 <div id="cards" class="cards"></div></section><p id="notice" role="status"></p></main>
 <script type="module" src="/spell.js?v=3"></script></body></html>
