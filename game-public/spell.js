@@ -1,4 +1,4 @@
-import {begin,act,view} from './rules.js?v=3';
+import {begin,act,view} from './rules.js?v=4';
 const $=id=>document.getElementById(id);
 const hue={Water:'#8bd5ed',Fire:'#ffa681',Earth:'#e5c286',Metal:'#d5d4ef',Wood:'#99d5a5'};
 const symbols={Water:'💧',Fire:'🔥',Earth:'◈',Metal:'⛓',Wood:'🌿'};
@@ -28,13 +28,50 @@ function renderScene(canvas,seed,level=1,element='Fire'){
  const accent=hue[element],x=410,y=284,size=43+random()*45;
  c.fillStyle='#100f1f88';c.beginPath();c.ellipse(x,y+15,size*.88,15,0,0,7);c.fill();
  c.save();c.translate(x,y);c.shadowColor=accent;c.shadowBlur=18;
- const sides=5+Math.floor(random()*4);
- polygon(Array.from({length:sides},(_,i)=>{const a=i*Math.PI*2/sides;return [Math.cos(a)*size,-52+Math.sin(a)*size*.85];}),accent);
- c.shadowBlur=0;
- polygon([[-size*.76,0],[-size*.56,-58],[0,-90],[size*.54,-55],[size*.79,0],[0,18]],'hsl('+palette+' 22% 25%)');
- polygon([[0,-90],[size*.54,-55],[size*.79,0],[0,18]],'hsl('+ridge+' 25% 32%)');
- for(const dx of [-.23,.23]){c.fillStyle=accent;c.fillRect(dx*size-4,-53,10,6);}
- for(let i=0;i<3;i++){const side=i%2?-1:1;polygon([[side*size*.5,-18-i*22],[side*size*(1.04+random()*.28),-49-i*21],[side*size*.62,-4-i*22]],accent);}
+ const dark='hsl('+palette+' 28% 22%)', light='hsl('+ridge+' 30% 46%)';
+ const scale=.86+size/240;
+ c.scale(scale,scale);
+ const oval=(x,y,w,h,fill,angle=0)=>{
+  c.beginPath();c.ellipse(x,y,w,h,angle,0,Math.PI*2);c.fillStyle=fill;c.fill();
+ };
+ const facets=(x,y,w,h,n,fill)=>{
+  polygon(Array.from({length:n},(_,i)=>{const a=i*Math.PI*2/n;return [x+Math.cos(a)*w,y+Math.sin(a)*h];}),fill);
+ };
+ const family=(level-1)%5;
+ if(family===0){
+  for(const side of [-1,1]){
+   polygon([[0,-69],[side*86,-133],[side*69,-79],[side*102,-53],[side*55,-49],[side*23,-21]],dark);
+   polygon([[side*18,-62],[side*86,-133],[side*54,-67],[side*95,-54]],light);
+  }
+  facets(0,-54,28,44,5,accent);facets(0,-60,20,34,5,dark);oval(0,-66,10,4,accent);
+ }else if(family===1){
+  for(const side of [-1,1]){
+   oval(side*25,-11,15,34,dark,.24*side);facets(side*46,-48,23,37,6,light);
+   facets(side*29,-86,29,25,5,accent);facets(side*29,-87,23,20,5,dark);
+  }
+  facets(0,-49,36,47,6,dark);facets(0,-102,23,27,6,light);oval(0,-101,12,4,accent);
+ }else if(family===2){
+  c.lineWidth=7;c.strokeStyle=light;
+  for(let i=0;i<7;i++){
+   c.beginPath();c.moveTo(0,-64);
+   const ex=(i-3)*22;c.bezierCurveTo(ex,-57,ex*.65,0,ex*1.1,13);c.stroke();
+   oval(ex*1.1,13,3,7,accent);
+  }
+  oval(0,-84,48,29,light);oval(0,-71,40,20,dark);oval(0,-81,14,9,accent);
+ }else if(family===3){
+  for(let i=0;i<9;i++){
+   const angle=i*Math.PI*2/9;
+   const ex=Math.cos(angle)*62,ey=-60+Math.sin(angle)*63;
+   facets(ex,ey,9+random()*11,11+random()*10,i%2?3:5,i%2?accent:light);
+  }
+  facets(0,-59,32,49,6,light);facets(0,-59,20,39,5,dark);facets(0,-59,9,15,4,accent);
+ }else{
+  c.lineWidth=10;c.strokeStyle=light;c.beginPath();c.moveTo(-49,-14);
+  c.bezierCurveTo(45,34,66,-61,-8,-57);c.bezierCurveTo(-66,-51,-47,-118,20,-109);c.stroke();
+  facets(26,-110,28,14,5,dark);
+  polygon([[4,-112],[10,-141],[16,-112],[27,-111],[35,-138],[39,-109]],accent);
+  oval(33,-112,7,3,accent);
+ }
  c.restore();
  c.font='700 15px system-ui';c.fillStyle='#fff0d4';c.fillText(window.balaganText?.('Level '+level)??'LEVEL '+level,19,29);
 }
@@ -56,6 +93,7 @@ function draw(){
  $('enemy').textContent=state.enemy+' / '+state.enemyMax+(state.enemyShield?' · Ward '+state.enemyShield:'');
  $('life').max=state.max;$('life').value=state.hp;
  $('foe').max=state.enemyMax;$('foe').value=state.enemy;
+ $('life').style.width=(100*state.max/state.enemyMax)+'%';
  $('events').textContent=state.log+(state.earned&&mode==='daily'?' · '+state.earned+' tokens earned.':'');
  $('hand').textContent=state.ended?(state.cleared===100?'All levels cleared':'Run ended'):
   state.cards.length+' in hand · '+state.deckLeft+' in draw pile';

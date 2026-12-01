@@ -49,13 +49,13 @@ test('preserves old saved run progress and skips previously used hands',()=>{
 });
 test('late-round health carryover and rival scaling stay intact',()=>{
  const s=setup();
- for(const [from,to] of [[80,81],[89,90]]){
+ for(const [from,to] of [[10,11],[40,41],[80,81],[89,90]]){
   s.level=from;
   s.max=maxHealth(from);s.hp=Math.round(s.max*.8);
   s.enemy=1;s.enemyShield=0;s.handCards=[attack];s.cursor=50;
   assert.equal(act(s,0),true);
   assert.equal(s.level,to);
-  assert.ok(Math.abs(s.hp/s.max-.8)<.001);
-  assert.equal(s.enemyMax,Math.round(s.max*(to>=90?1.2:1)));
+  assert.ok(Math.abs(s.hp/s.max-(from>=80?.8:1))<.001);
+  assert.equal(s.enemyMax,Math.round(s.max*(to>=90?1.2:1+Math.floor((to-1)/10)*.022)));
  }
 });

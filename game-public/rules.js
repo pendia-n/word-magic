@@ -42,7 +42,7 @@ export const handSize=5;
 function open(s,level,fraction=1){
  s.level=level;
  s.max=maxHealth(level);
- s.enemyMax=Math.round(s.max*(level>=90?1.2:1));
+ s.enemyMax=Math.round(s.max*(level>=90?1.2:1+Math.floor((level-1)/10)*.022));
  s.hp=Math.max(1,Math.round(s.max*fraction));
  s.enemy=s.enemyMax;
  s.playerShield=0;
