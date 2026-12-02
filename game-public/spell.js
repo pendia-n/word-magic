@@ -1,4 +1,4 @@
-import {begin,act,view,pass} from './rules.js?v=5';
+import {begin,act,view,pass} from './rules.js?v=6';
 const $=id=>document.getElementById(id);
 const hue={Water:'#8bd5ed',Fire:'#ffa681',Earth:'#e5c286',Metal:'#d5d4ef',Wood:'#99d5a5'};
 const symbols={Water:'💧',Fire:'🔥',Earth:'◈',Metal:'⛓',Wood:'🌿'};
@@ -37,7 +37,11 @@ function renderScene(canvas,seed,level=1,element='Fire'){
  const facets=(x,y,w,h,n,fill)=>{
   polygon(Array.from({length:n},(_,i)=>{const a=i*Math.PI*2/n;return [x+Math.cos(a)*w,y+Math.sin(a)*h];}),fill);
  };
- const family=(level-1)%5;
+ const lineRoot=side=>{
+  c.lineWidth=5;c.strokeStyle=accent;c.beginPath();c.moveTo(side*13,-49);
+  c.quadraticCurveTo(side*26,-7,side*52,11);c.stroke();
+ };
+ const family=(level-1)%8;
  if(family===0){
   for(const side of [-1,1]){
    polygon([[0,-69],[side*86,-133],[side*69,-79],[side*102,-53],[side*55,-49],[side*23,-21]],dark);
@@ -65,6 +69,30 @@ function renderScene(canvas,seed,level=1,element='Fire'){
    facets(ex,ey,9+random()*11,11+random()*10,i%2?3:5,i%2?accent:light);
   }
   facets(0,-59,32,49,6,light);facets(0,-59,20,39,5,dark);facets(0,-59,9,15,4,accent);
+ }else if(family===5){
+  facets(0,-57,29,53,6,dark);
+  for(const side of [-1,1]){
+   const limb=side*48;
+   polygon([[0,-73],[limb,-110],[side*74,-53],[limb,-18],[side*12,-45]],light);
+   facets(side*57,-67,12,17,5,accent);
+   lineRoot(side);
+  }
+  oval(0,-78,9,13,accent);
+ }else if(family===6){
+  const mantle=c.createLinearGradient(-57,-40,57,-115);
+  mantle.addColorStop(0,dark);mantle.addColorStop(.7,light);mantle.addColorStop(1,accent);
+  polygon([[-55,-40],[-38,-115],[0,-137],[38,-115],[55,-40],[0,-15]],mantle);
+  for(const side of [-1,1]){
+   polygon([[side*5,-93],[side*39,-105],[side*45,-76],[side*10,-68]],dark);
+   oval(side*22,-89,7,3,accent);
+  }
+ }else if(family===7){
+  for(const side of [-1,1]){
+   oval(side*55,-65,38,12,light,.53*side);
+   oval(side*72,-103,15,34,accent,.65*side);
+   facets(side*28,-46,17,28,6,dark);
+  }
+  facets(0,-76,40,44,6,dark);oval(0,-74,19,21,light);oval(0,-74,8,13,accent);
  }else{
   c.lineWidth=10;c.strokeStyle=light;c.beginPath();c.moveTo(-49,-14);
   c.bezierCurveTo(45,34,66,-61,-8,-57);c.bezierCurveTo(-66,-51,-47,-118,20,-109);c.stroke();
@@ -99,6 +127,7 @@ function draw(){
   state.cards.length+' in hand · '+state.deckLeft+' in draw pile';
  $('actions').hidden=state.ended;
  $('back').disabled=busy;
+ $('rival-style').textContent=state.rivalStyle??'';
  updateSelection();
  if(lastScene!==state.scene||lastLevel!==state.level){renderScene($('arena'),state.scene,state.level,Object.keys(hue)[state.scene%5]);lastScene=state.scene;lastLevel=state.level;}
  $('cards').replaceChildren(...state.cards.map((spell,index)=>{

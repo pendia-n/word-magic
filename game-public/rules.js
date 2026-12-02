@@ -74,28 +74,35 @@ export function upgrade(s){
  if(!s.ended)checkDeck(s);
 }
 
+const tactics = [
+ { name:'Striker', attack:1.13, heal:.86, ward:.86, recovery:.28 },
+ { name:'Mender', attack:.92, heal:1.16, ward:.91, recovery:.43 },
+ { name:'Sentinel', attack:1.02, heal:.91, ward:1.19, recovery:.31 },
+];
+const rivalStyle = s => tactics[s.scene%tactics.length] ?? tactics[0];
+
 export function view(s){
  upgrade(s);
  const {level,max,enemyMax,hp,enemy,playerShield,enemyShield,scene,cleared,ended,log,effects}=s;
  return {level,max,enemyMax,hp,enemy,playerShield,enemyShield,scene,cleared,ended,log,effects,
-  deckLeft:s.cards.length-s.cursor,
+  rivalStyle:rivalStyle(s).name,deckLeft:s.cards.length-s.cursor,
   cards:ended?[]:s.handCards,
   earned:Object.entries(milestones).reduce((sum,[at,amount])=>sum+(cleared>=at?amount:0),0)};
 }
 
 const scaledPower=(s,c)=>Math.round(c.power*s.max/470);
-const attackPower=(s,c,enemy=false)=>Math.round(scaledPower(s,c)*(enemy ? .59+s.level*.0038 : 1.92));
+const attackPower=(s,c,enemy=false)=>Math.round(scaledPower(s,c)*(enemy ? (.70+s.level*.0043)*rivalStyle(s).attack : 1.92));
 
 function cast(s,c,enemy){
  const hp=enemy?'enemy':'hp',max=enemy?'enemyMax':'max',own=enemy?'enemyShield':'playerShield';
  const opponent=enemy?'hp':'enemy',guard=enemy?'playerShield':'enemyShield';
  const scaled=scaledPower(s,c), effect={kind:c.kind,element:c.element,name:c.name,side:enemy?'rival':'player'};
  if(c.kind==='Heal'){
-  effect.amount=Math.min(s[max]-s[hp],Math.round(scaled*(enemy?1:1.92)));
+  effect.amount=Math.min(s[max]-s[hp],Math.round(scaled*(enemy?(.78+s.level*.0037)*rivalStyle(s).heal:1.92)));
   s[hp]+=effect.amount;
  }else if(c.kind==='Defend'){
   const prior=s[own];
-  s[own]=Math.min(Math.floor(s.max*.75),Math.floor(prior+scaled*(enemy ? .8 : 1.55)));
+  s[own]=Math.min(Math.floor(s.max*(enemy ? .53+s.level*.0022 : .75)),Math.floor(prior+scaled*(enemy ? (.69+s.level*.004)*rivalStyle(s).ward : 1.55)));
   effect.amount=s[own]-prior;
  }else{
   const damage=attackPower(s,c,enemy);
@@ -112,7 +119,7 @@ function cast(s,c,enemy){
 function describe(effect){
  const what=effect.kind==='Heal'?'restores '+effect.amount+' HP':
   effect.kind==='Defend'?'adds '+effect.amount+' Ward':
-  'hits for '+effect.amount+(effect.blocked?' after '+effect.blocked+' blocked':'');
+  'deals '+effect.amount+' HP damage'+(effect.blocked?' · '+effect.blocked+' absorbed by Ward':'');
  return effect.name+' '+what+'.';
 }
 
@@ -156,7 +163,10 @@ function removeCard(s,enemy,index){
 
 function rivalTurn(s){
  if(s.foeHand.length){
-  const preference=s.enemy/s.enemyMax<.4?['Heal','Attack','Defend']:['Attack','Defend','Heal'];
+  const style=rivalStyle(s);
+  const preference=s.enemy/s.enemyMax<style.recovery?['Heal','Attack','Defend']:
+   style.name==='Sentinel'&&s.enemyShield<s.enemyMax*.13&&s.effects.some(effect=>effect.kind==='Attack'&&effect.amount>0)
+    ?['Defend','Attack','Heal']:['Attack','Defend','Heal'];
   const index=s.foeHand.reduce((best,c,i)=>{
    const incumbent=s.foeHand[best];
    const order=preference.indexOf(c.kind)-preference.indexOf(incumbent.kind);
