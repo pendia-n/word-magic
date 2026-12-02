@@ -3,6 +3,7 @@ const SESSION_SECONDS = 77 * 24 * 60 * 60;
 
 const hub = 'https://balagan.live';
 const pendingCookie = '__Host-balagan-handoff';
+const backgroundCookie = '__Host-balagan-background-handoff';
 const attrs = '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=';
 const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
 const random = length => hex(crypto.getRandomValues(new Uint8Array(length)));
@@ -27,22 +28,32 @@ function hubFetch(env,path,init) {
 export async function gameAuth(request, env, game) {
   const url = new URL(request.url);
   if (request.method !== 'GET') return null;
+  if (url.pathname === '/auth/ready') return new Response('Session check finished.', {headers:{'Content-Type':'text/plain','Cache-Control':'no-store'}});
   if (url.pathname === '/auth/start') {
+    const background = url.searchParams.get('background') === '1';
+    const handoffCookie = background ? backgroundCookie : pendingCookie;
     const verifier = random(32), state = random(16);
-    const next = safePath(url.searchParams.get('next'));
+    const next = background ? '/auth/ready' : safePath(url.searchParams.get('next'));
     const challenge = await proof(verifier);
     const target = url.searchParams.get('action') === 'register' ? '/register' : '/api/authorize';
     const query = new URLSearchParams({ game, challenge, state });
     return redirect(hub + target + '?' + query, [
-      pendingCookie + '=' + encodeURIComponent(JSON.stringify({ verifier,state,next })) + attrs + '900'
+      handoffCookie + '=' + encodeURIComponent(JSON.stringify({ verifier,state,next })) + attrs + '900'
     ]);
   }
   if (url.pathname !== '/auth/callback') return null;
-  let pending;
-  try { pending = JSON.parse(decodeURIComponent(cookie(request,pendingCookie) || 'null')); }
-  catch { pending = null; }
   const code = url.searchParams.get('code');
-  if (!pending || !code || pending.state !== url.searchParams.get('state')) return new Response('Sign-in expired. Return to the game and sign in again.',{status:400});
+  const state = url.searchParams.get('state');
+  let pending, handoffCookie;
+  for (const name of [pendingCookie, backgroundCookie]) {
+    const value = cookie(request, name);
+    if (!value) continue;
+    try {
+      const flow = JSON.parse(decodeURIComponent(value));
+      if (flow.state === state) { pending = flow; handoffCookie = name; break; }
+    } catch { continue; }
+  }
+  if (!pending || !code) return new Response('Sign-in expired. Return to the game and sign in again.',{status:400});
   const result = await hubFetch(env, '/api/exchange', { method:'POST', headers:{
     'X-Balagan-Game':game, 'X-Balagan-Code':code, 'X-Balagan-Proof':pending.verifier
   }});
@@ -53,7 +64,7 @@ export async function gameAuth(request, env, game) {
   if (!age) return new Response('Sign-in expired.', {status:401});
   const session = SESSION_COOKIE + '=' + token + attrs + age;
   return redirect(safePath(pending.next), [
-    pendingCookie + '=' + attrs + '0', session
+    handoffCookie + '=' + attrs + '0', session
   ]);
 }
 

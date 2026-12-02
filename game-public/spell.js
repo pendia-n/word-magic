@@ -149,11 +149,30 @@ async function choose(action){
   if(mode==='daily')try{state=(await api('run')).run??state;deadline=performance.now()+state.remaining;}catch{}
  }finally{busy=false;selected=null;draw();}
 }
+let attemptedBackgroundSignIn=false;
+function checkHubSession(){
+ if(attemptedBackgroundSignIn)return;
+ attemptedBackgroundSignIn=true;
+ const frame=document.createElement('iframe');
+ frame.hidden=true;
+ frame.title='Balagan session check';
+ frame.setAttribute('sandbox','allow-same-origin');
+ const finish=()=>{
+  clearTimeout(timeout);
+  frame.remove();
+  void refresh();
+ };
+ frame.addEventListener('load',finish,{once:true});
+ const timeout=setTimeout(finish,8000);
+ frame.src='/auth/start?background=1';
+ document.body.append(frame);
+}
 async function refresh(){
  try{
   const response=await api('session');account=response.username;
   $('account').textContent=account?'Signed in as '+account:'';
   $('signin').hidden=Boolean(account);$('daily').hidden=!account;
+  if(!account)checkHubSession();
   if(account){
    const {run}=await api('run');
    $('daily').textContent=run?(run.ended?'View today’s result':'Resume daily run'):'Start daily run · 15 tokens';
