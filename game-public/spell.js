@@ -104,7 +104,9 @@ function draw(){
  $('cards').replaceChildren(...state.cards.map((spell,index)=>{
   const b=document.createElement('button'),title=document.createElement('strong'),caption=document.createElement('small');
   b.type='button';b.className='card';b.disabled=busy;b.setAttribute('aria-pressed',String(selected===index));b.style.setProperty('--spell',hue[spell.element]);
-  title.textContent=symbols[spell.element]+' '+spell.name;caption.textContent=icons[spell.kind]+' '+spell.kind+' · '+spell.power;
+  title.textContent=symbols[spell.element]+' '+spell.name.replace(/ \d+$/,'');
+  caption.textContent=icons[spell.kind]+' '+spell.kind+' · Base '+spell.power;
+  b.title='Rank '+spell.rank;
   b.append(title,caption);b.onclick=()=>{selected=index;updateSelection();};return b;
  }));
 }
@@ -168,3 +170,6 @@ void refresh();
 
 // Canvas captions need a redraw when language changes.
 document.addEventListener('balagan-language',()=>{lastScene=null;draw();});
+
+const matchGuide=document.querySelector('#match-guide');
+for(const entry of document.querySelector('#spell-guide').children)matchGuide.append(entry.cloneNode(true));

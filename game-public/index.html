@@ -5,10 +5,16 @@
 <div class="intro-copy"><h1>Word Magic</h1><p>Face a new rival at every level. Choose one spell from each hand to heal, ward, or strike.</p>
 <div class="buttons"><button id="practice" data-l10n="Practice free">Practice free</button><button id="daily" hidden data-l10n="Start daily run · 15 tokens">Start daily run · 15 tokens</button><a id="signin" href="/auth/start" hidden data-l10n="Sign in with Balagan">Sign in with Balagan</a></div>
 <p id="account" role="status">Checking Balagan sign-in…</p>
-<details><summary>How to play and earn</summary><p>Each duel has 50 cards. Select a card to cast it or discard only that card and draw one replacement. When the draw pile is empty, play the cards still in your hand. You lose if your remaining attacks cannot take down the rival.</p><p>From level 81 onward, your remaining health percentage carries forward. From level 90, the rival has 20% more maximum health.</p><p>One paid run per UTC day. Clear levels 20, 60, 80, and 100 to earn 5, 15, 30, and 80 tokens respectively. Practice has no token rewards.</p></details></div></section>
+<details><summary>How to play and earn</summary><div id="spell-guide">
+<p>Element strength, strongest first</p><ul>
+<li>Attack · Water, Fire, Wood, Metal, Earth</li>
+<li>Heal · Earth, Wood, Fire, Water, Metal</li>
+<li>Defend · Metal, Wood, Earth, Fire, Water</li>
+</ul><p>Element changes spell strength. Attacks spend opposing Ward before taking HP. Heal restores missing HP. Defend adds Ward.</p>
+<p>The deck starts with 43% Defend, 32% Heal and 25% Attack odds before its attack guarantees. A replacement brings forward an existing Attack where possible if your whole hand would otherwise have none. The pile still contains only 50 cards.</p></div><p>Each duel has 50 cards. Select a card to cast it or discard only that card and draw one replacement. When the draw pile is empty, play the cards still in your hand. You lose if your remaining attacks cannot take down the rival.</p><p>From level 81 onward, your remaining health percentage carries forward. From level 90, the rival has 20% more maximum health.</p><p>One paid run per UTC day. Clear levels 20, 60, 80, and 100 to earn 5, 15, 30, and 80 tokens respectively. Practice has no token rewards.</p></details></div></section>
 <section id="game" hidden><div class="hud"><strong id="level"></strong><span id="mode"></span><button id="back" data-l10n="Back">Back</button></div>
 <div class="health"><label>You <span id="hp"></span><progress id="life"></progress></label><label>Rival <span id="enemy"></span><progress id="foe"></progress></label></div>
 <div id="stage" class="arena-stage"><canvas id="arena" width="820" height="390" aria-label="Procedurally illustrated spell arena"></canvas><div id="vfx" class="arena-effects"><div class="spell-cue" hidden aria-hidden="true"><strong></strong><span></span></div></div></div>
 <p id="events" role="status"></p><div class="hud"><strong id="hand"></strong><div id="actions" class="buttons"><button id="discard" class="discard" disabled data-l10n="Discard card">Discard card</button><button id="cast" disabled data-l10n="Cast spell">Cast spell</button></div></div>
-<div id="cards" class="cards"></div></section><p id="notice" role="status"></p></main>
+<div id="cards" class="cards"></div><details id="match-guide"><summary>Elements and draw odds</summary></details></section><p id="notice" role="status"></p></main>
 <script type="module" src="/spell.js?v=4"></script></body></html>

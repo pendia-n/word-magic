@@ -146,6 +146,12 @@ function removeCard(s,enemy,index){
  const deck=enemy?s.foe:s.cards,cursor=enemy?'foeCursor':'cursor';
  if(s[cursor]<deck.length)hand[index]=deck[s[cursor]++];
  else hand.splice(index,1);
+ if(!enemy&&s.cursor<deck.length&&hand.every(card=>card.kind!=='Attack')){
+  const nextAttack=deck.findIndex((card,i)=>i>=s.cursor&&card.kind==='Attack');
+  if(nextAttack!==-1){
+   [hand[index],deck[nextAttack]]=[deck[nextAttack],hand[index]];
+  }
+ }
 }
 
 export function act(s,index,action='cast'){
