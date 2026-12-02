@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {act,begin,card,maxHealth,view,upgrade} from '../game-public/rules.js';
+import {act,begin,card,maxHealth,view,upgrade,pass} from '../game-public/rules.js';
 
 const attack=card('Fire','Attack',15,0), shield=card('Metal','Defend',1,0);
 const setup=()=>begin(123);
@@ -58,4 +58,14 @@ test('late-round health carryover and rival scaling stay intact',()=>{
   assert.ok(Math.abs(s.hp/s.max-(from>=80?.8:1))<.001);
   assert.equal(s.enemyMax,Math.round(s.max*(to>=90?1.2:1+Math.floor((to-1)/10)*.022)));
  }
+});
+
+test('passing preserves the player hand and lets the rival cast',()=>{
+ const state=setup(), hand=state.handCards.slice(), cursor=state.cursor;
+ state.foeHand=[attack];
+ assert.equal(pass(state),true);
+ assert.deepEqual(state.handCards,hand);
+ assert.equal(state.cursor,cursor);
+ assert.equal(state.effects[0].side,'rival');
+ assert.ok(state.hp<state.max);
 });

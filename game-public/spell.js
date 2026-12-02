@@ -1,4 +1,4 @@
-import {begin,act,view} from './rules.js?v=4';
+import {begin,act,view,pass} from './rules.js?v=5';
 const $=id=>document.getElementById(id);
 const hue={Water:'#8bd5ed',Fire:'#ffa681',Earth:'#e5c286',Metal:'#d5d4ef',Wood:'#99d5a5'};
 const symbols={Water:'💧',Fire:'🔥',Earth:'◈',Metal:'⛓',Wood:'🌿'};
@@ -115,8 +115,10 @@ function updateSelection(){
  $('discard').disabled=!allowed;$('cast').disabled=!allowed;
  Array.from($('cards').children).forEach((button,index)=>button.setAttribute('aria-pressed',String(index===selected)));
 }
+let deadline=0;
 async function choose(action){
- if(busy||!mode||state.ended||selected===null)return;
+ if(busy||!mode||state.ended||(action!=='pass'&&selected===null))return;
+ if(performance.now()>=deadline)action='pass';
  const choice=selected;
  busy=true;
  for(const button of $('cards').children)button.disabled=true;
@@ -125,9 +127,14 @@ async function choose(action){
  try{
   let next;
   if(mode==='practice'){
-   act(practice,choice,action);
+   if(action==='pass')pass(practice);
+   else act(practice,choice,action);
+   if(action!=='discard')deadline=performance.now()+15000;
    next=view(practice);
-  }else next=(await api('cast',{seq:state.seq,choice,action})).run;
+  }else{
+   next=(await api('cast',{seq:state.seq,choice,action})).run;
+   deadline=performance.now()+next.remaining;
+  }
   try{
    if(next.effects?.length){
     if(!fx){
@@ -139,7 +146,7 @@ async function choose(action){
   }finally{state=next;}
  }catch(error){
   announce(error.message);
-  if(mode==='daily')try{state=(await api('run')).run??state;}catch{}
+  if(mode==='daily')try{state=(await api('run')).run??state;deadline=performance.now()+state.remaining;}catch{}
  }finally{busy=false;selected=null;draw();}
 }
 async function refresh(){
@@ -153,13 +160,13 @@ async function refresh(){
   }
  }catch(error){$('account').textContent=error.message;$('signin').hidden=false;}
 }
-$('practice').onclick=()=>{practice=begin(crypto.getRandomValues(new Uint32Array(1))[0]);mode='practice';selected=null;state=view(practice);announce('');draw();};
+$('practice').onclick=()=>{practice=begin(crypto.getRandomValues(new Uint32Array(1))[0]);mode='practice';deadline=performance.now()+15000;selected=null;state=view(practice);announce('');draw();};
 $('daily').onclick=async()=>{
  if(busy)return;busy=true;$('daily').disabled=true;announce('');
  try{
   const saved=(await api('run')).run;
   if(!saved&&!window.confirm(window.balaganText?.('Spend 15 Balagan tokens on today’s run?')??'Spend 15 Balagan tokens on today’s run?'))return;
-  state=saved??(await api('start',{})).run;selected=null;mode='daily';
+  state=saved??(await api('start',{})).run;selected=null;mode='daily';deadline=performance.now()+state.remaining;
  }catch(error){announce(error.message);}
  finally{busy=false;$('daily').disabled=false;draw();}
 };
@@ -173,3 +180,13 @@ document.addEventListener('balagan-language',()=>{lastScene=null;draw();});
 
 const matchGuide=document.querySelector('#match-guide');
 for(const entry of document.querySelector('#spell-guide').children)matchGuide.append(entry.cloneNode(true));
+
+setInterval(()=>{
+ if(!mode||!state||state.ended){
+  $('decision-clock').textContent='';
+  return;
+ }
+ const remaining=Math.max(0,deadline-performance.now());
+ $('decision-clock').textContent=Math.ceil(remaining/1000)+' s';
+ if(!remaining&&!busy)void choose('pass');
+},150);

@@ -154,6 +154,31 @@ function removeCard(s,enemy,index){
  }
 }
 
+function rivalTurn(s){
+ if(s.foeHand.length){
+  const preference=s.enemy/s.enemyMax<.4?['Heal','Attack','Defend']:['Attack','Defend','Heal'];
+  const index=s.foeHand.reduce((best,c,i)=>{
+   const incumbent=s.foeHand[best];
+   const order=preference.indexOf(c.kind)-preference.indexOf(incumbent.kind);
+   return order<0||(order===0&&c.power>incumbent.power)?i:best;
+  },0);
+  const foe=s.foeHand[index];
+  removeCard(s,true,index);
+  s.log+=' Rival: '+describe(cast(s,foe,true));
+ }
+ if(s.hp===0)defeat(s,'The rival defeated you.');
+ else checkDeck(s);
+}
+
+export function pass(s){
+ upgrade(s);
+ if(s.ended)return false;
+ s.effects=[];
+ s.log='Time expired. You passed.';
+ rivalTurn(s);
+ return true;
+}
+
 export function act(s,index,action='cast'){
  upgrade(s);
  if(s.ended||!Number.isInteger(index)||index<0||index>=s.handCards.length||!['cast','discard'].includes(action))return false;
@@ -168,18 +193,6 @@ export function act(s,index,action='cast'){
  }
  s.log=describe(cast(s,own,false));
  if(s.enemy===0){victory(s);return true;}
- if(s.foeHand.length){
-  const preference=s.enemy/s.enemyMax<.4?['Heal','Attack','Defend']:['Attack','Defend','Heal'];
-  const index=s.foeHand.reduce((best,c,i)=>{
-   const incumbent=s.foeHand[best];
-   const order=preference.indexOf(c.kind)-preference.indexOf(incumbent.kind);
-   return order<0||(order===0&&c.power>incumbent.power)?i:best;
-  },0);
-  const foe=s.foeHand[index];
-  removeCard(s,true,index);
-  s.log+=' Rival: '+describe(cast(s,foe,true));
- }
- if(s.hp===0)defeat(s,'The rival defeated you.');
- else checkDeck(s);
+ rivalTurn(s);
  return true;
 }

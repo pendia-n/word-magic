@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers';
 import {gameAuth,gameUser} from './auth.js';
-import {begin,view,act,milestones,upgrade} from './game-public/rules.js';
+import {begin,view,act,pass,milestones,upgrade} from './game-public/rules.js';
 const game='word-magic';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const wallet=(env,path,data)=>env.BALAGAN_WALLET.fetch(new Request('https://wallet.internal/'+path,{method:'POST',body:JSON.stringify({game,...data})}));
@@ -39,15 +39,26 @@ export class DailyRun extends DurableObject {
    if(!run.state){run.state=begin(crypto.getRandomValues(new Uint32Array(1))[0]);this.save(run);}
   }
   if(run?.state&&!run.state.handCards){upgrade(run.state);this.save(run);}
-  if(path==='/api/cast'){
-   if(!run?.state||body?.seq!==run.seq||!act(run.state,body?.choice,body?.action))return json({error:'That hand has changed.'},409);
-   run.seq++;this.save(run);
+  const now=Date.now();
+  if(run?.state&&!run.state.ended&&!run.deadline){
+   run.deadline=now+15000;this.save(run);
+  }
+  if(run?.state&&!run.state.ended&&now>=run.deadline){
+   pass(run.state);
+   run.seq++;run.deadline=run.state.ended?null:now+15000;this.save(run);
+  }else if(path==='/api/cast'){
+   if(!run?.state||run.state.ended||body?.seq!==run.seq||(!['cast','discard'].includes(body?.action)&&body?.action!=='pass'))return json({error:'That hand has changed.'},409);
+   if(body.action!=='pass'){
+    if(!act(run.state,body.choice,body.action))return json({error:'That hand has changed.'},409);
+    if(body.action==='cast'||run.state.ended)run.deadline=run.state.ended?null:now+15000;
+    run.seq++;this.save(run);
+   }
   }
   if(run?.state){
    const pending=Object.keys(milestones).some(at=>run.state.cleared>=at&&!run.paid.includes(at));
    if(pending){const alarm=await this.ctx.storage.getAlarm();if(alarm===null)await this.ctx.storage.setAlarm(Date.now()+100);}
   }
-  return json({run:run?.state?{...view(run.state),seq:run.seq,credited:run.paid.reduce((n,at)=>n+milestones[at],0)}:null});
+  return json({run:run?.state?{...view(run.state),seq:run.seq,remaining:run.deadline?Math.max(0,run.deadline-Date.now()):0,credited:run.paid.reduce((n,at)=>n+milestones[at],0)}:null});
  }
  async alarm(){
   const run=this.read();
