@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {act,begin,card,maxHealth,view,upgrade,pass} from '../game-public/rules.js';
+import {act,begin,card,maxHealth,enemyHealthRatio,rewardForLevel,rewardMilestones,totalEarned,view,upgrade,pass} from '../game-public/rules.js';
 
 const attack=card('Fire','Attack',15,0), shield=card('Metal','Defend',1,0);
 const setup=()=>begin(123);
@@ -13,6 +13,12 @@ test('discards one chosen card and deals its replacement without a rival turn',(
  assert.deepEqual(s.foeHand,rival);
  assert.deepEqual(view(s).effects,[]);
 });
+test('endless reward milestones award five tokens every 20 levels after 100',()=>{
+ assert.deepEqual(rewardMilestones(120),[20,60,80,100,120]);
+ assert.equal(rewardForLevel(120),5);assert.equal(rewardForLevel(140),5);
+ assert.equal(rewardForLevel(110),0);assert.equal(totalEarned(120),135);
+});
+
 test('draw pile is exactly 50 cards and the hand shrinks after exhaustion',()=>{
  const s=setup();
  s.handCards.fill(attack);s.cards.fill(attack);s.enemy=1;s.enemyShield=0;
@@ -55,9 +61,16 @@ test('late-round health carryover and rival scaling stay intact',()=>{
   s.enemy=1;s.enemyShield=0;s.handCards=[attack];s.cursor=50;
   assert.equal(act(s,0),true);
   assert.equal(s.level,to);
-  assert.ok(Math.abs(s.hp/s.max-(from>=80?.8:1))<.001);
-  assert.equal(s.enemyMax,Math.round(s.max*(to>=90?1.2:1+Math.floor((to-1)/10)*.022)));
+  assert.equal(s.hp,from>=80?Math.round(maxHealth(from)*.8):maxHealth(to));
+  assert.equal(s.enemyMax,Math.round(s.max*enemyHealthRatio(to)));
  }
+});
+
+test('enemy health grows beyond level 100 and late enemy attacks break through ward',()=>{
+ assert.ok(enemyHealthRatio(10)>1);assert.ok(enemyHealthRatio(100)>enemyHealthRatio(90));
+ const state=begin(7);state.level=100;state.max=maxHealth(100);state.hp=state.max;state.playerShield=0;
+ state.enemyShield=state.max;state.foeHand=[card('Fire','Attack',34,1)];state.foeCursor=50;
+ assert.equal(pass(state),true);assert.ok(state.enemyShield<=Math.floor(state.max*.48));assert.ok(state.hp<state.max);
 });
 
 test('passing preserves the player hand and lets the rival cast',()=>{

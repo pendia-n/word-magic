@@ -1,4 +1,4 @@
-import {begin,act,view,pass} from './rules.js?v=6';
+import {begin,act,view,pass} from './rules.js?v=7';
 const $=id=>document.getElementById(id);
 const hue={Water:'#8bd5ed',Fire:'#ffa681',Earth:'#e5c286',Metal:'#d5d4ef',Wood:'#99d5a5'};
 const symbols={Water:'💧',Fire:'🔥',Earth:'◈',Metal:'⛓',Wood:'🌿'};
@@ -41,7 +41,7 @@ function renderScene(canvas,seed,level=1,element='Fire'){
   c.lineWidth=5;c.strokeStyle=accent;c.beginPath();c.moveTo(side*13,-49);
   c.quadraticCurveTo(side*26,-7,side*52,11);c.stroke();
  };
- const family=(level-1)%8;
+ const family=(level-1)%12;
  if(family===0){
   for(const side of [-1,1]){
    polygon([[0,-69],[side*86,-133],[side*69,-79],[side*102,-53],[side*55,-49],[side*23,-21]],dark);
@@ -69,6 +69,13 @@ function renderScene(canvas,seed,level=1,element='Fire'){
    facets(ex,ey,9+random()*11,11+random()*10,i%2?3:5,i%2?accent:light);
   }
   facets(0,-59,32,49,6,light);facets(0,-59,20,39,5,dark);facets(0,-59,9,15,4,accent);
+ }else if(family===4){
+  // A many-eyed guardian: a ring of distinct lenses around a plated core.
+  for(let i=0;i<8;i++){
+   const a=i*Math.PI/4,ex=Math.cos(a)*57,ey=-67+Math.sin(a)*48;
+   oval(ex,ey,13,9,i%2?light:dark,a);oval(ex,ey,5,5,accent,a);
+  }
+  facets(0,-62,39,48,8,light);facets(0,-64,27,36,7,dark);facets(0,-67,12,16,5,accent);
  }else if(family===5){
   facets(0,-57,29,53,6,dark);
   for(const side of [-1,1]){
@@ -93,6 +100,29 @@ function renderScene(canvas,seed,level=1,element='Fire'){
    facets(side*28,-46,17,28,6,dark);
   }
   facets(0,-76,40,44,6,dark);oval(0,-74,19,21,light);oval(0,-74,8,13,accent);
+ }else if(family===8){
+  // Antlered stone beast with a broad, unmistakable profile.
+  for(const side of [-1,1]){
+   polygon([[side*20,-87],[side*49,-135],[side*44,-86],[side*77,-119],[side*62,-67],[side*22,-52]],accent);
+   oval(side*25,-19,16,26,dark,.24*side);
+  }
+  facets(0,-68,48,43,7,light);facets(0,-69,35,32,6,dark);oval(-13,-75,6,4,accent);oval(13,-75,6,4,accent);
+ }else if(family===9){
+  // Floating lantern spirit, framed by orbiting shards.
+  for(let i=0;i<6;i++){const a=i*Math.PI/3;facets(Math.cos(a)*65,-74+Math.sin(a)*48,9,20,4,i%2?accent:light);}
+  const glow=c.createRadialGradient(0,-77,8,0,-77,54);glow.addColorStop(0,accent);glow.addColorStop(.55,light);glow.addColorStop(1,dark);
+  oval(0,-77,39,54,glow);facets(0,-76,22,36,6,dark);oval(0,-83,9,5,accent);
+ }else if(family===10){
+  // Coiled serpent body, head, and bright fangs.
+  c.lineWidth=21;c.lineCap='round';c.strokeStyle=light;c.beginPath();c.moveTo(-52,-20);c.bezierCurveTo(-74,-108,72,-126,46,-46);c.bezierCurveTo(35,-7,-13,-4,-27,-38);c.stroke();
+  c.lineWidth=9;c.strokeStyle=dark;c.beginPath();c.moveTo(-52,-20);c.bezierCurveTo(-74,-108,72,-126,46,-46);c.bezierCurveTo(35,-7,-13,-4,-27,-38);c.stroke();
+  facets(45,-51,28,21,6,accent);oval(51,-55,5,3,'#fff0d4');oval(51,-55,2,2,dark);
+ }else if(family===11){
+  // Tall crowned mage with layered robe and floating hands.
+  facets(0,-55,37,56,6,dark);facets(0,-99,32,25,5,accent);
+  polygon([[-37,-110],[-23,-142],[0,-126],[24,-146],[39,-110],[22,-103],[0,-116],[-22,-101]],light);
+  for(const side of [-1,1]){oval(side*54,-62,15,20,accent);lineRoot(side);facets(side*45,-83,13,13,5,light);}
+  oval(0,-102,11,5,'#fff0d4');
  }else{
   c.lineWidth=10;c.strokeStyle=light;c.beginPath();c.moveTo(-49,-14);
   c.bezierCurveTo(45,34,66,-61,-8,-57);c.bezierCurveTo(-66,-51,-47,-118,20,-109);c.stroke();
@@ -101,7 +131,7 @@ function renderScene(canvas,seed,level=1,element='Fire'){
   oval(33,-112,7,3,accent);
  }
  c.restore();
- c.font='700 15px system-ui';c.fillStyle='#fff0d4';c.fillText(window.balaganText?.('Level '+level)??'LEVEL '+level,19,29);
+ c.font='700 15px system-ui';c.fillStyle='#fff0d4';c.fillText(window.balaganText?.('Level {count}',{count:level})??'LEVEL '+level,19,29);
 }
 renderScene($('cover'),583201,1,'Fire');
 async function api(path,body){
@@ -115,7 +145,7 @@ let lastScene,lastLevel;
 function draw(){
  $('intro').hidden=Boolean(mode);$('game').hidden=!mode;
  if(!mode)return;
- $('level').textContent='Level '+state.level+' / 100';
+ $('level').textContent=(window.balaganText?.('Level {count}',{count:state.level})??'Level '+state.level);
  $('mode').textContent=mode==='practice'?'Free practice':'Daily run · '+state.credited+' tokens credited';
  $('hp').textContent=state.hp+' / '+state.max+(state.playerShield?' · Ward '+state.playerShield:'');
  $('enemy').textContent=state.enemy+' / '+state.enemyMax+(state.enemyShield?' · Ward '+state.enemyShield:'');
@@ -123,7 +153,7 @@ function draw(){
  $('foe').max=state.enemyMax;$('foe').value=state.enemy;
  $('life').style.width=(100*state.max/state.enemyMax)+'%';
  $('events').textContent=state.log+(state.earned&&mode==='daily'?' · '+state.earned+' tokens earned.':'');
- $('hand').textContent=state.ended?(state.cleared===100?'All levels cleared':'Run ended'):
+ $('hand').textContent=state.ended?'Run ended':
   state.cards.length+' in hand · '+state.deckLeft+' in draw pile';
  $('actions').hidden=state.ended;
  $('back').disabled=busy;

@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers';
 import {gameAuth,gameUser} from './auth.js';
-import {begin,view,act,pass,milestones,upgrade} from './game-public/rules.js';
+import {begin,view,act,pass,rewardMilestones,rewardForLevel,upgrade} from './game-public/rules.js';
 const game='word-magic';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const wallet=(env,path,data)=>env.BALAGAN_WALLET.fetch(new Request('https://wallet.internal/'+path,{method:'POST',body:JSON.stringify({game,...data})}));
@@ -55,16 +55,16 @@ export class DailyRun extends DurableObject {
    }
   }
   if(run?.state){
-   const pending=Object.keys(milestones).some(at=>run.state.cleared>=at&&!run.paid.includes(at));
+   const pending=rewardMilestones(run.state.cleared).some(at=>!run.paid.includes(at));
    if(pending){const alarm=await this.ctx.storage.getAlarm();if(alarm===null)await this.ctx.storage.setAlarm(Date.now()+100);}
   }
-  return json({run:run?.state?{...view(run.state),seq:run.seq,remaining:run.deadline?Math.max(0,run.deadline-Date.now()):0,credited:run.paid.reduce((n,at)=>n+milestones[at],0)}:null});
+  return json({run:run?.state?{...view(run.state),seq:run.seq,remaining:run.deadline?Math.max(0,run.deadline-Date.now()):0,credited:run.paid.reduce((n,at)=>n+rewardForLevel(at),0)}:null});
  }
  async alarm(){
   const run=this.read();
   if(!run?.state)return;
-  for(const at of Object.keys(milestones)){
-   if(run.state.cleared<at||run.paid.includes(at))continue;
+  for(const at of rewardMilestones(run.state.cleared)){
+   if(run.paid.includes(at))continue;
    const result=await wallet(this.env,'word-reward',{userId:run.id,runId:run.receipt,milestone:Number(at)}).catch(()=>null);
    if(result?.ok){
     const current=this.read();
@@ -72,6 +72,6 @@ export class DailyRun extends DurableObject {
    }
   }
   const current=this.read();
-  if(Object.keys(milestones).some(at=>current.state.cleared>=at&&!current.paid.includes(at)))await this.ctx.storage.setAlarm(Date.now()+15000);
+  if(rewardMilestones(current.state.cleared).some(at=>!current.paid.includes(at)))await this.ctx.storage.setAlarm(Date.now()+15000);
  }
 }

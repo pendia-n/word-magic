@@ -1,6 +1,17 @@
 export const elements=['Water','Fire','Earth','Metal','Wood'];
 export const kinds=['Heal','Defend','Attack'];
 export const milestones={20:5,60:15,80:30,100:80};
+export function rewardForLevel(level){
+ return milestones[level]??(level>100&&level%20===0?5:0);
+}
+export function rewardMilestones(cleared){
+ const levels=Object.keys(milestones).map(Number).filter(level=>level<=cleared);
+ for(let level=120;level<=cleared;level+=20)levels.push(level);
+ return levels;
+}
+export function totalEarned(cleared){
+ return rewardMilestones(cleared).reduce((total,level)=>total+rewardForLevel(level),0);
+}
 const orders={
  Heal:['Earth','Wood','Fire','Water','Metal'],
  Defend:['Metal','Wood','Earth','Fire','Water'],
@@ -37,13 +48,14 @@ function deck(s){
  return cards;
 }
 export const maxHealth=level=>300+level*16;
+export const enemyHealthRatio=level=>level>=90?1.2+Math.floor((level-90)/10)*.02:1+Math.floor(level/10)*.02;
 export const deckSize=50;
 export const handSize=5;
-function open(s,level,fraction=1){
+function open(s,level,carriedHp=null){
  s.level=level;
  s.max=maxHealth(level);
- s.enemyMax=Math.round(s.max*(level>=90?1.2:1+Math.floor((level-1)/10)*.022));
- s.hp=Math.max(1,Math.round(s.max*fraction));
+ s.enemyMax=Math.round(s.max*enemyHealthRatio(level));
+ s.hp=carriedHp===null?s.max:Math.max(1,Math.min(s.max,Math.round(carriedHp)));
  s.enemy=s.enemyMax;
  s.playerShield=0;
  s.enemyShield=0;
@@ -67,7 +79,10 @@ export function begin(seed){
 
 // Paid runs from the previous rules retain their stats and skip the hands already used.
 export function upgrade(s){
- if(s.handCards)return;
+ if(s.handCards){
+  s.enemyShield=Math.min(s.enemyShield??0,Math.floor(s.max*(.38+Math.min(s.level*.001,.12))));
+  return;
+ }
  deal(s,Math.min(deckSize,(s.hand??0)*handSize));
  delete s.hand;
  s.effects=[];
@@ -87,11 +102,11 @@ export function view(s){
  return {level,max,enemyMax,hp,enemy,playerShield,enemyShield,scene,cleared,ended,log,effects,
   rivalStyle:rivalStyle(s).name,deckLeft:s.cards.length-s.cursor,
   cards:ended?[]:s.handCards,
-  earned:Object.entries(milestones).reduce((sum,[at,amount])=>sum+(cleared>=at?amount:0),0)};
+  earned:totalEarned(cleared)};
 }
 
 const scaledPower=(s,c)=>Math.round(c.power*s.max/470);
-const attackPower=(s,c,enemy=false)=>Math.round(scaledPower(s,c)*(enemy ? (.70+s.level*.0043)*rivalStyle(s).attack : 1.92));
+const attackPower=(s,c,enemy=false)=>Math.round(scaledPower(s,c)*(enemy ? (1.2+s.level*.009)*rivalStyle(s).attack : 1.92));
 
 function cast(s,c,enemy){
  const hp=enemy?'enemy':'hp',max=enemy?'enemyMax':'max',own=enemy?'enemyShield':'playerShield';
@@ -102,7 +117,7 @@ function cast(s,c,enemy){
   s[hp]+=effect.amount;
  }else if(c.kind==='Defend'){
   const prior=s[own];
-  s[own]=Math.min(Math.floor(s.max*(enemy ? .53+s.level*.0022 : .75)),Math.floor(prior+scaled*(enemy ? (.69+s.level*.004)*rivalStyle(s).ward : 1.55)));
+  s[own]=Math.min(Math.floor(s.max*(enemy ? .38+Math.min(s.level*.001,.12) : .75)),Math.floor(prior+scaled*(enemy ? (.69+s.level*.004)*rivalStyle(s).ward : 1.55)));
   effect.amount=s[own]-prior;
  }else{
   const damage=attackPower(s,c,enemy);
@@ -141,8 +156,7 @@ function checkDeck(s){
 
 function victory(s){
  s.cleared=s.level;
- if(s.level===100){s.ended=true;s.log+=' All 100 levels cleared.';return;}
- const carry=s.level>=80?s.hp/s.max:1;
+ const carry=s.level>=80?s.hp:null;
  const message=s.log+' Level '+s.level+' cleared.';
  open(s,s.level+1,carry);
  s.log=message;
