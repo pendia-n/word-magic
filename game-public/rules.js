@@ -2,11 +2,11 @@ export const elements=['Water','Fire','Earth','Metal','Wood'];
 export const kinds=['Heal','Defend','Attack'];
 export const milestones={20:5,60:15,80:30,100:80};
 export function rewardForLevel(level){
- return milestones[level]??(level>100&&level%20===0?5:0);
+ return milestones[((level-1)%100)+1]??0;
 }
 export function rewardMilestones(cleared){
  const levels=Object.keys(milestones).map(Number).filter(level=>level<=cleared);
- for(let level=120;level<=cleared;level+=20)levels.push(level);
+ for(let base=100;base<cleared;base+=100)for(const step of [20,60,80,100])if(base+step<=cleared)levels.push(base+step);
  return levels;
 }
 export function totalEarned(cleared){

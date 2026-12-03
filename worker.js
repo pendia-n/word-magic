@@ -48,7 +48,8 @@ export class DailyRun extends DurableObject {
    run.seq++;run.deadline=run.state.ended?null:now+15000;this.save(run);
   }else if(path==='/api/cast'){
    if(!run?.state||run.state.ended||body?.seq!==run.seq||(!['cast','discard'].includes(body?.action)&&body?.action!=='pass'))return json({error:'That hand has changed.'},409);
-   if(body.action!=='pass'){
+   if(body.action==='pass'){pass(run.state);run.seq++;run.deadline=run.state.ended?null:now+15000;this.save(run);}
+   else{
     if(!act(run.state,body.choice,body.action))return json({error:'That hand has changed.'},409);
     if(body.action==='cast'||run.state.ended)run.deadline=run.state.ended?null:now+15000;
     run.seq++;this.save(run);
@@ -56,13 +57,15 @@ export class DailyRun extends DurableObject {
   }
   if(run?.state){
    const pending=rewardMilestones(run.state.cleared).some(at=>!run.paid.includes(at));
-   if(pending){const alarm=await this.ctx.storage.getAlarm();if(alarm===null)await this.ctx.storage.setAlarm(Date.now()+100);}
+   const next=pending?Date.now()+100:!run.state.ended?run.deadline:null;
+   if(next)await this.ctx.storage.setAlarm(next);
   }
   return json({run:run?.state?{...view(run.state),seq:run.seq,remaining:run.deadline?Math.max(0,run.deadline-Date.now()):0,credited:run.paid.reduce((n,at)=>n+rewardForLevel(at),0)}:null});
  }
  async alarm(){
   const run=this.read();
   if(!run?.state)return;
+  if(!run.state.ended&&run.deadline&&Date.now()>=run.deadline){pass(run.state);run.seq++;run.deadline=run.state.ended?null:Date.now()+15000;this.save(run);}
   for(const at of rewardMilestones(run.state.cleared)){
    if(run.paid.includes(at))continue;
    const result=await wallet(this.env,'word-reward',{userId:run.id,runId:run.receipt,milestone:Number(at)}).catch(()=>null);
@@ -72,6 +75,7 @@ export class DailyRun extends DurableObject {
    }
   }
   const current=this.read();
-  if(rewardMilestones(current.state.cleared).some(at=>!current.paid.includes(at)))await this.ctx.storage.setAlarm(Date.now()+15000);
+  const unpaid=rewardMilestones(current.state.cleared).some(at=>!current.paid.includes(at));
+  if(!current.state.ended||unpaid)await this.ctx.storage.setAlarm(!current.state.ended?current.deadline:Date.now()+15000);
  }
 }
