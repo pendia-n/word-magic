@@ -41,17 +41,17 @@ export class DailyRun extends DurableObject {
   if(run?.state&&!run.state.handCards){upgrade(run.state);this.save(run);}
   const now=Date.now();
   if(run?.state&&!run.state.ended&&!run.deadline){
-   run.deadline=now+15000;this.save(run);
+   run.deadline=now+7000;this.save(run);
   }
   if(run?.state&&!run.state.ended&&now>=run.deadline){
    pass(run.state);
-   run.seq++;run.deadline=run.state.ended?null:now+15000;this.save(run);
+   run.seq++;run.deadline=run.state.ended?null:now+7000;this.save(run);
   }else if(path==='/api/cast'){
    if(!run?.state||run.state.ended||body?.seq!==run.seq||(!['cast','discard'].includes(body?.action)&&body?.action!=='pass'))return json({error:'That hand has changed.'},409);
-   if(body.action==='pass'){pass(run.state);run.seq++;run.deadline=run.state.ended?null:now+15000;this.save(run);}
+   if(body.action==='pass'){pass(run.state);run.seq++;run.deadline=run.state.ended?null:now+7000;this.save(run);}
    else{
     if(!act(run.state,body.choice,body.action))return json({error:'That hand has changed.'},409);
-    if(body.action==='cast'||run.state.ended)run.deadline=run.state.ended?null:now+15000;
+    if(body.action==='cast'||run.state.ended)run.deadline=run.state.ended?null:now+7000;
     run.seq++;this.save(run);
    }
   }
@@ -65,7 +65,7 @@ export class DailyRun extends DurableObject {
  async alarm(){
   const run=this.read();
   if(!run?.state)return;
-  if(!run.state.ended&&run.deadline&&Date.now()>=run.deadline){pass(run.state);run.seq++;run.deadline=run.state.ended?null:Date.now()+15000;this.save(run);}
+  if(!run.state.ended&&run.deadline&&Date.now()>=run.deadline){pass(run.state);run.seq++;run.deadline=run.state.ended?null:Date.now()+7000;this.save(run);}
   for(const at of rewardMilestones(run.state.cleared)){
    if(run.paid.includes(at))continue;
    const result=await wallet(this.env,'word-reward',{userId:run.id,runId:run.receipt,milestone:Number(at)}).catch(()=>null);
@@ -76,6 +76,6 @@ export class DailyRun extends DurableObject {
   }
   const current=this.read();
   const unpaid=rewardMilestones(current.state.cleared).some(at=>!current.paid.includes(at));
-  if(!current.state.ended||unpaid)await this.ctx.storage.setAlarm(!current.state.ended?current.deadline:Date.now()+15000);
+  if(!current.state.ended||unpaid)await this.ctx.storage.setAlarm(!current.state.ended?current.deadline:Date.now()+7000);
  }
 }

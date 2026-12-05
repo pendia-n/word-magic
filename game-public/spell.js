@@ -1,4 +1,4 @@
-import {begin,act,view,pass} from './rules.js?v=7';
+import {begin,act,view,pass} from './rules.js?v=8';
 const $=id=>document.getElementById(id);
 const hue={Water:'#8bd5ed',Fire:'#ffa681',Earth:'#e5c286',Metal:'#d5d4ef',Wood:'#99d5a5'};
 const symbols={Water:'💧',Fire:'🔥',Earth:'◈',Metal:'⛓',Wood:'🌿'};
@@ -141,10 +141,19 @@ async function api(path,body){
  return result;
 }
 const announce=text=>{$('notice').textContent=text;};
-let lastScene,lastLevel;
+let lastScene,lastLevel,adGeneration=0,adTimer;
+const backdropAd=document.createElement('a');backdropAd.hidden=true;backdropAd.target='_blank';backdropAd.rel='noopener noreferrer';backdropAd.setAttribute('aria-label','Sponsored');backdropAd.style.cssText='position:absolute;left:42%;top:9%;width:16%;height:28%;z-index:1;transform:rotate(-3deg);border:4px solid #6b5260;box-shadow:0 3px 12px #0008';
+$('stage').append(backdropAd);
+async function roundAd(){
+ const generation=++adGeneration;clearTimeout(adTimer);backdropAd.hidden=true;backdropAd.replaceChildren();
+ if(Math.random()>.35)return;
+ const expires=performance.now()+15000;
+ try{const response=await fetch('https://balagan.live/api/sponsors/feed?scope=game');const feed=await response.json();const rows=(Array.isArray(feed)?feed:feed.rows??feed.items??[]).filter(row=>row.count&&row.link&&(!row.ends||row.ends*1000>Date.now())&&/^https:\/\//i.test(row.link));if(generation!==adGeneration||!rows.length||performance.now()>=expires)return;const row=rows[Math.floor(Math.random()*rows.length)];const img=document.createElement('img');img.src='https://balagan.live/api/sponsors/media?id='+encodeURIComponent(row.id)+'&n=0';img.alt='Sponsored';img.style.cssText='width:100%;height:100%;object-fit:contain;background:#e8ddcb';backdropAd.href=row.link;backdropAd.append(img);backdropAd.hidden=false;adTimer=setTimeout(()=>backdropAd.hidden=true,expires-performance.now());}catch{}
+}
+
 function draw(){
  $('intro').hidden=Boolean(mode);$('game').hidden=!mode;
- if(!mode)return;
+ if(!mode){++adGeneration;backdropAd.hidden=true;return;}
  $('level').textContent=(window.balaganText?.('Level {count}',{count:state.level})??'Level '+state.level);
  $('mode').textContent=mode==='practice'?'Free practice':'Daily run · '+state.credited+' tokens credited';
  $('hp').textContent=state.hp+' / '+state.max+(state.playerShield?' · Ward '+state.playerShield:'');
@@ -159,7 +168,7 @@ function draw(){
  $('back').disabled=busy;
  $('rival-style').textContent=state.rivalStyle??'';
  updateSelection();
- if(lastScene!==state.scene||lastLevel!==state.level){renderScene($('arena'),state.scene,state.level,Object.keys(hue)[state.scene%5]);lastScene=state.scene;lastLevel=state.level;}
+ if(lastScene!==state.scene||lastLevel!==state.level){void roundAd();renderScene($('arena'),state.scene,state.level,Object.keys(hue)[state.scene%5]);lastScene=state.scene;lastLevel=state.level;}
  $('cards').replaceChildren(...state.cards.map((spell,index)=>{
   const b=document.createElement('button'),title=document.createElement('strong'),caption=document.createElement('small');
   b.type='button';b.className='card';b.disabled=busy;b.setAttribute('aria-pressed',String(selected===index));b.style.setProperty('--spell',hue[spell.element]);
@@ -188,7 +197,7 @@ async function choose(action){
   if(mode==='practice'){
    if(action==='pass')pass(practice);
    else act(practice,choice,action);
-   if(action!=='discard')deadline=performance.now()+15000;
+   if(action!=='discard')deadline=performance.now()+7000;
    next=view(practice);
   }else{
    next=(await api('cast',{seq:state.seq,choice,action})).run;
@@ -238,7 +247,7 @@ async function refresh(){
   }
  }catch(error){$('account').textContent=error.message;$('signin').hidden=false;}
 }
-$('practice').onclick=()=>{practice=begin(crypto.getRandomValues(new Uint32Array(1))[0]);mode='practice';deadline=performance.now()+15000;selected=null;state=view(practice);announce('');draw();};
+$('practice').onclick=()=>{practice=begin(crypto.getRandomValues(new Uint32Array(1))[0]);mode='practice';deadline=performance.now()+7000;selected=null;state=view(practice);announce('');draw();};
 $('daily').onclick=async()=>{
  if(busy)return;busy=true;$('daily').disabled=true;announce('');
  try{

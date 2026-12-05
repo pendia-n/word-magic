@@ -80,7 +80,7 @@ export function begin(seed){
 // Paid runs from the previous rules retain their stats and skip the hands already used.
 export function upgrade(s){
  if(s.handCards){
-  s.enemyShield=Math.min(s.enemyShield??0,Math.floor(s.max*(.38+Math.min(s.level*.001,.12))));
+  s.enemyShield=Math.min(s.enemyShield??0,Math.floor(s.max*(difficultyProfile(s.level).cap)));
   return;
  }
  deal(s,Math.min(deckSize,(s.hand??0)*handSize));
@@ -94,7 +94,16 @@ const tactics = [
  { name:'Mender', attack:.92, heal:1.16, ward:.91, recovery:.43 },
  { name:'Sentinel', attack:1.02, heal:.91, ward:1.19, recovery:.31 },
 ];
-const rivalStyle = s => tactics[s.scene%tactics.length] ?? tactics[0];
+export function difficultyProfile(level){
+ const cycle=((level-1)%100)+1;
+ const stage=cycle<=40?{attack:1,heal:1,ward:1,cap:.44}:cycle<=80?{attack:1.28,heal:1.35,ward:.72,cap:.32}:cycle<=90?{attack:1.48,heal:.72,ward:1.65,cap:.60}:{attack:1.62,heal:1.8,ward:1.05,cap:.44};
+ const easy=cycle%9===6||cycle%13===8;
+ return {...stage,cycle,easy,relief:easy?.88:1};
+}
+const rivalStyle = s => {
+ const style=tactics[s.scene%tactics.length]??tactics[0],p=difficultyProfile(s.level);
+ return {...style,attack:style.attack*p.attack*p.relief,heal:style.heal*p.heal*p.relief,ward:style.ward*p.ward*p.relief};
+};
 
 export function view(s){
  upgrade(s);
@@ -106,18 +115,18 @@ export function view(s){
 }
 
 const scaledPower=(s,c)=>Math.round(c.power*s.max/470);
-const attackPower=(s,c,enemy=false)=>Math.round(scaledPower(s,c)*(enemy ? (1.2+s.level*.009)*rivalStyle(s).attack : 1.92));
+const attackPower=(s,c,enemy=false)=>Math.round(scaledPower(s,c)*(enemy ? (1.2+difficultyProfile(s.level).cycle*.004)*rivalStyle(s).attack : 1.92));
 
 function cast(s,c,enemy){
  const hp=enemy?'enemy':'hp',max=enemy?'enemyMax':'max',own=enemy?'enemyShield':'playerShield';
  const opponent=enemy?'hp':'enemy',guard=enemy?'playerShield':'enemyShield';
  const scaled=scaledPower(s,c), effect={kind:c.kind,element:c.element,name:c.name,side:enemy?'rival':'player'};
  if(c.kind==='Heal'){
-  effect.amount=Math.min(s[max]-s[hp],Math.round(scaled*(enemy?(.78+s.level*.0037)*rivalStyle(s).heal:1.92)));
+  effect.amount=Math.min(s[max]-s[hp],Math.round(scaled*(enemy?(.78+difficultyProfile(s.level).cycle*.002)*rivalStyle(s).heal:1.92)));
   s[hp]+=effect.amount;
  }else if(c.kind==='Defend'){
   const prior=s[own];
-  s[own]=Math.min(Math.floor(s.max*(enemy ? .38+Math.min(s.level*.001,.12) : .75)),Math.floor(prior+scaled*(enemy ? (.69+s.level*.004)*rivalStyle(s).ward : 1.55)));
+  s[own]=Math.min(Math.floor(s.max*(enemy ? difficultyProfile(s.level).cap : .75)),Math.floor(prior+scaled*(enemy ? (.69+difficultyProfile(s.level).cycle*.002)*rivalStyle(s).ward : 1.55)));
   effect.amount=s[own]-prior;
  }else{
   const damage=attackPower(s,c,enemy);
@@ -175,10 +184,11 @@ function removeCard(s,enemy,index){
  }
 }
 
-function rivalTurn(s){
+function rivalTurn(s,forceAttack=false){
+ if(forceAttack&&!s.foeHand.some(c=>c.kind==='Attack')){s.foeHand.push(card(elements[roll(s,5)],'Attack',1+roll(s,34),roll(s,2)));}
  if(s.foeHand.length){
   const style=rivalStyle(s);
-  const preference=s.enemy/s.enemyMax<style.recovery?['Heal','Attack','Defend']:
+  const preference=forceAttack?['Attack','Defend','Heal']:s.enemy/s.enemyMax<style.recovery?['Heal','Attack','Defend']:
    style.name==='Sentinel'&&s.enemyShield<s.enemyMax*.13&&s.effects.some(effect=>effect.kind==='Attack'&&effect.amount>0)
     ?['Defend','Attack','Heal']:['Attack','Defend','Heal'];
   const index=s.foeHand.reduce((best,c,i)=>{
@@ -198,8 +208,8 @@ export function pass(s){
  upgrade(s);
  if(s.ended)return false;
  s.effects=[];
- s.log='Time expired. You passed.';
- rivalTurn(s);
+ s.log='Time expired. The rival attacks.';
+ rivalTurn(s,true);
  return true;
 }
 
