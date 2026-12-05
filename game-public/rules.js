@@ -36,13 +36,14 @@ export function card(element,kind,rank,variant){
   power:Math.round((82+(4-orders[kind].indexOf(element))*4+(rank-1)*.95)*(variant?1.09:1))
  };
 }
-function deck(s){
- const cards=Array.from({length:50},()=>{
+export const cardsForLevel=level=>level>700?20:level>500?25:level>150?35:level>25?40:50;
+function deck(s,count=cardsForLevel(s.level)){
+ const cards=Array.from({length:count},()=>{
   const pick=roll(s,100);
   const kind=pick<43?'Defend':pick<75?'Heal':'Attack';
   return card(elements[roll(s,5)],kind,1+roll(s,kind==='Attack'?34:33),roll(s,2));
  });
- for(let i=0;i<50;i+=5){
+ for(let i=0;i<count;i+=5){
   if(!cards.slice(i,i+5).some(c=>c.kind==='Attack'))cards[i]=card(elements[roll(s,5)],'Attack',1+roll(s,34),roll(s,2));
  }
  return cards;
@@ -59,8 +60,9 @@ function open(s,level,carriedHp=null){
  s.enemy=s.enemyMax;
  s.playerShield=0;
  s.enemyShield=0;
+ s.refreshes=0;
  s.cards=deck(s);
- s.foe=deck(s);
+ s.foe=deck(s,50);
  s.scene=roll(s,0x7fffffff);
  deal(s,0);
  return s;
@@ -69,7 +71,7 @@ function open(s,level,carriedHp=null){
 function deal(s,offset){
  s.handCards=s.cards.slice(offset,offset+handSize);
  s.foeHand=s.foe.slice(offset,offset+handSize);
- s.cursor=Math.min(deckSize,offset+handSize);
+ s.cursor=Math.min(s.cards.length,offset+handSize);
  s.foeCursor=s.cursor;
 }
 
@@ -80,6 +82,7 @@ export function begin(seed){
 // Paid runs from the previous rules retain their stats and skip the hands already used.
 export function upgrade(s){
  if(s.handCards){
+  const limit=cardsForLevel(s.level);if(s.cards.length>limit)s.cards=s.cards.slice(0,Math.max(s.cursor,limit));
   s.enemyShield=Math.min(s.enemyShield??0,Math.floor(s.max*(difficultyProfile(s.level).cap)));
   return;
  }
@@ -109,7 +112,7 @@ export function view(s){
  upgrade(s);
  const {level,max,enemyMax,hp,enemy,playerShield,enemyShield,scene,cleared,ended,log,effects}=s;
  return {level,max,enemyMax,hp,enemy,playerShield,enemyShield,scene,cleared,ended,log,effects,
-  rivalStyle:rivalStyle(s).name,deckLeft:s.cards.length-s.cursor,
+  refreshes:s.refreshes??0,deckTotal:cardsForLevel(s.level),rivalStyle:rivalStyle(s).name,deckLeft:s.cards.length-s.cursor,
   cards:ended?[]:s.handCards,
   earned:totalEarned(cleared)};
 }
@@ -202,6 +205,15 @@ function rivalTurn(s,forceAttack=false){
  }
  if(s.hp===0)defeat(s,'The rival defeated you.');
  else checkDeck(s);
+}
+
+export function refreshDeck(s){
+ if(s.ended||(s.refreshes??0)>=3)return false;
+ const remaining=s.handCards.length+s.cards.length-s.cursor;
+ if(remaining<1)return false;
+ s.cards=deck(s,remaining);s.handCards=s.cards.slice(0,Math.min(handSize,remaining));s.cursor=s.handCards.length;
+ s.refreshes=(s.refreshes??0)+1;s.effects=[];s.log='Refreshed all '+remaining+' remaining cards, including your hand. '+s.refreshes+'/3 refreshes used.';
+ return true;
 }
 
 export function pass(s){

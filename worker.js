@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers';
 import {gameAuth,gameUser} from './auth.js';
-import {begin,view,act,pass,rewardMilestones,rewardForLevel,upgrade} from './game-public/rules.js';
+import {begin,view,act,pass,rewardMilestones,rewardForLevel,upgrade,refreshDeck} from './game-public/rules.js';
 const game='word-magic';
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const wallet=(env,path,data)=>env.BALAGAN_WALLET.fetch(new Request('https://wallet.internal/'+path,{method:'POST',body:JSON.stringify({game,...data})}));
@@ -9,8 +9,8 @@ export default {
   const url=new URL(req.url),path=url.pathname;
   if(path.startsWith('/auth/'))return await gameAuth(req,env,game)??json({},404);
   if(!path.startsWith('/api/'))return env.ASSETS.fetch(req);
-  if(!['/api/session','/api/run','/api/start','/api/cast'].includes(path))return json({},404);
-  const isPost=path==='/api/start'||path==='/api/cast';
+  if(!['/api/session','/api/run','/api/start','/api/cast','/api/refresh'].includes(path))return json({},404);
+  const isPost=path==='/api/start'||path==='/api/cast'||path==='/api/refresh';
   if(req.method!==(isPost?'POST':'GET'))return json({},405);
   if(isPost&&req.headers.get('Origin')!==url.origin)return json({},403);
   const user=await gameUser(req,env,game).catch(()=>null);
@@ -59,6 +59,19 @@ export class DailyRun extends DurableObject {
     if(body.action==='cast'||run.state.ended)run.deadline=run.state.ended?null:now+7000;
     run.seq++;this.save(run);
    }
+  }
+  if(path==='/api/refresh'){
+   const reply=await this.ctx.blockConcurrencyWhile(async()=>{
+    const current=this.read();
+    if(!current?.state||current.state.ended||body?.seq!==current.seq)return json({error:'That hand has changed.'},409);
+    if((current.state.refreshes??0)>=3)return json({error:'You have used all three refreshes this round.'},409);
+    const attempt=current.refreshAttempt??{receipt:crypto.randomUUID(),seq:current.seq};current.refreshAttempt=attempt;this.save(current);
+    const paid=await wallet(this.env,'word-refresh',{userId:id,runId:attempt.receipt}).catch(()=>null);
+    if(!paid?.ok)return json({error:paid?.status===402?'You need 3 Balagan tokens.':'Refresh payment is pending. Retry to recover it.'},paid?.status===402?402:503);
+    refreshDeck(current.state);current.seq++;current.deadline=Date.now()+7000;delete current.refreshAttempt;this.save(current);run=current;
+    return null;
+   });
+   if(reply)return reply;
   }
   if(run?.state){
    const pending=rewardMilestones(run.state.cleared).some(at=>!run.paid.includes(at));

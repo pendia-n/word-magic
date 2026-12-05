@@ -1,4 +1,4 @@
-import {begin,act,view,pass} from './rules.js?v=8';
+import {begin,act,view,pass} from './rules.js?v=9';
 const $=id=>document.getElementById(id);
 const hue={Water:'#8bd5ed',Fire:'#ffa681',Earth:'#e5c286',Metal:'#d5d4ef',Wood:'#99d5a5'};
 const symbols={Water:'💧',Fire:'🔥',Earth:'◈',Metal:'⛓',Wood:'🌿'};
@@ -179,7 +179,12 @@ function draw(){
  $('actions').hidden=state.ended;
  $('restart').hidden=!state.ended;
  $('restart').textContent=mode==='practice'?'Restart practice':'Restart · 15 tokens';
- $('back').disabled=busy;
+ $('back').disabled=busy||defeatGate;
+ $('restart').disabled=defeatGate;
+ $('refresh-deck').hidden=mode!=='daily'||state.ended;
+ $('refresh-deck').disabled=busy||(state.refreshes??0)>=3;
+ $('refresh-deck').textContent='Refresh remaining deck · 3 tokens · '+(3-(state.refreshes??0))+' left';
+ if(state.ended)void defeatAd();
  $('rival-style').textContent=state.rivalStyle??'';
  updateSelection();
  if(lastScene!==state.scene||lastLevel!==state.level){void roundAd();renderScene($('arena'),state.scene,state.level,Object.keys(hue)[state.scene%5]);lastScene=state.scene;lastLevel=state.level;}
@@ -197,7 +202,25 @@ function updateSelection(){
  $('discard').disabled=!allowed;$('cast').disabled=!allowed;
  Array.from($('cards').children).forEach((button,index)=>button.setAttribute('aria-pressed',String(index===selected)));
 }
-let deadline=0;
+let deadline=0,defeatGate=false;
+const defeatSeen=new Set(),defeatDialog=document.createElement('dialog');
+defeatDialog.style.cssText='max-width:min(460px,90vw);border:1px solid #b39a88;border-radius:12px;background:#242239;color:#faf0da;padding:18px';
+defeatDialog.innerHTML='<p>Sponsored</p><a target="_blank" rel="noopener noreferrer"><img alt="Sponsored" style="display:block;max-width:100%;max-height:55vh;object-fit:contain"></a><p role="status"></p>';
+defeatDialog.addEventListener('cancel',e=>{if(defeatGate)e.preventDefault();});document.body.append(defeatDialog);
+async function defeatAd(){
+ const key=mode+':'+state.scene+':'+state.level;if(defeatSeen.has(key))return;defeatSeen.add(key);defeatGate=true;$('back').disabled=$('restart').disabled=true;
+ try{const response=await fetch('https://balagan.live/api/sponsors/feed?scope=game',{signal:AbortSignal.timeout(3500)});const {rows=[]}=await response.json();const active=rows.filter(r=>r.count&&/^https:\/\//i.test(r.link)&&(!r.ends||r.ends*1000>Date.now()));if(!active.length)return;
+ const row=active[Math.floor(Math.random()*active.length)],img=defeatDialog.querySelector('img');defeatDialog.querySelector('a').href=row.link;img.src='https://balagan.live/api/sponsors/media?id='+encodeURIComponent(row.id)+'&n=0';await Promise.race([img.decode(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Image timeout')),3500))]);defeatDialog.showModal();const label=defeatDialog.querySelector('[role="status"]');for(let seconds=5;seconds>0;seconds--){label.textContent='Continue in '+seconds+' seconds';await new Promise(r=>setTimeout(r,1000));}
+ }catch{}finally{defeatGate=false;if(defeatDialog.open)defeatDialog.close();$('back').disabled=$('restart').disabled=false;}
+}
+$('refresh-deck').onclick=async()=>{
+ if(busy||defeatGate||mode!=='daily'||state.ended)return;
+ if(!confirm('Spend 3 tokens to replace all remaining cards, including your hand?'))return;
+ busy=true;$('refresh-deck').disabled=true;
+ try{const next=(await api('refresh',{seq:state.seq})).run;state=next;deadline=performance.now()+next.remaining;selected=null;announce('Remaining deck refreshed for 3 tokens.');}catch(error){announce(error.message);try{state=(await api('run')).run??state;deadline=performance.now()+state.remaining;}catch{}}
+ finally{busy=false;draw();}
+};
+
 async function choose(action){
  if(busy||!mode||state.ended||(action!=='pass'&&selected===null))return;
  if(performance.now()>=deadline)action='pass';
