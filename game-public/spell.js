@@ -155,7 +155,7 @@ function draw(){
  $('intro').hidden=Boolean(mode);$('game').hidden=!mode;
  if(!mode){++adGeneration;backdropAd.hidden=true;return;}
  $('level').textContent=(window.balaganText?.('Level {count}',{count:state.level})??'Level '+state.level);
- $('mode').textContent=mode==='practice'?'Free practice':'Daily run · '+state.credited+' tokens credited';
+ $('mode').textContent=mode==='practice'?'Free practice':'Paid run · '+state.credited+' tokens credited';
  $('hp').textContent=state.hp+' / '+state.max+(state.playerShield?' · Ward '+state.playerShield:'');
  $('enemy').textContent=state.enemy+' / '+state.enemyMax+(state.enemyShield?' · Ward '+state.enemyShield:'');
  $('life').max=state.max;$('life').value=state.hp;
@@ -165,6 +165,8 @@ function draw(){
  $('hand').textContent=state.ended?'Run ended':
   state.cards.length+' in hand · '+state.deckLeft+' in draw pile';
  $('actions').hidden=state.ended;
+ $('restart').hidden=!state.ended;
+ $('restart').textContent=mode==='practice'?'Restart practice':'Restart · 15 tokens';
  $('back').disabled=busy;
  $('rival-style').textContent=state.rivalStyle??'';
  updateSelection();
@@ -243,7 +245,7 @@ async function refresh(){
   if(!account)checkHubSession();
   if(account){
    const {run}=await api('run');
-   $('daily').textContent=run?(run.ended?'View today’s result':'Resume daily run'):'Start daily run · 15 tokens';
+   $('daily').textContent=run?(run.ended?'Start new run · 15 tokens':'Resume run'):'Start run · 15 tokens';
   }
  }catch(error){$('account').textContent=error.message;$('signin').hidden=false;}
 }
@@ -252,12 +254,13 @@ $('daily').onclick=async()=>{
  if(busy)return;busy=true;$('daily').disabled=true;announce('');
  try{
   const saved=(await api('run')).run;
-  if(!saved&&!window.confirm(window.balaganText?.('Spend 15 Balagan tokens on today’s run?')??'Spend 15 Balagan tokens on today’s run?'))return;
-  state=saved??(await api('start',{})).run;selected=null;mode='daily';deadline=performance.now()+state.remaining;
+  if((!saved||saved.ended)&&!window.confirm(window.balaganText?.('Spend 15 Balagan tokens on today’s run?')??'Spend 15 Balagan tokens on today’s run?'))return;
+  state=saved&&!saved.ended?saved:(await api('start',{})).run;selected=null;mode='daily';deadline=performance.now()+state.remaining;
  }catch(error){announce(error.message);}
  finally{busy=false;$('daily').disabled=false;draw();}
 };
 $('back').onclick=()=>{if(busy)return;mode='';draw();void refresh();};
+$('restart').onclick=()=>mode==='practice'?$('practice').click():$('daily').click();
 $('discard').onclick=()=>void choose('discard');
 $('cast').onclick=()=>void choose('cast');
 void refresh();

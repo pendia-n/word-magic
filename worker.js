@@ -31,6 +31,11 @@ export class DailyRun extends DurableObject {
  async fetch(req){
   const path=new URL(req.url).pathname,{id,body}=await req.json();
   let run=this.read();
+  if(path==='/api/start'&&run?.state?.ended){
+   await this.alarm();run=this.read();
+   if(rewardMilestones(run.state.cleared).some(at=>!run.paid.includes(at)))return json({error:'Your previous rewards are still settling. Please retry shortly.'},503);
+   run={id,receipt:crypto.randomUUID(),paid:[],seq:run.seq+1};this.save(run);
+  }
   if(path==='/api/start'&&!run?.state){
    if(!run){run={id,receipt:crypto.randomUUID(),paid:[],seq:0};this.save(run);}
    const response=await wallet(this.env,'entry',{userId:id,runId:run.receipt}).catch(()=>null);
