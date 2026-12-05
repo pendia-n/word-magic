@@ -4,7 +4,7 @@ const hue={Water:'#8bd5ed',Fire:'#ffa681',Earth:'#e5c286',Metal:'#d5d4ef',Wood:'
 const symbols={Water:'💧',Fire:'🔥',Earth:'◈',Metal:'⛓',Wood:'🌿'};
 const icons={Heal:'♨',Defend:'⛨',Attack:'⚔'};
 let mode='',practice,state,busy=false,account=null,selected=null,fx;
-function renderScene(canvas,seed,level=1,element='Fire'){
+function renderScene(canvas,seed,level=1,element='Fire',attack=0){
  const c=canvas.getContext('2d');
  let r=seed>>>0;
  const random=()=>((r=(Math.imul(r,1664525)+1013904223)>>>0)/4294967296);
@@ -27,7 +27,7 @@ function renderScene(canvas,seed,level=1,element='Fire'){
  for(let i=0;i<5;i++){c.beginPath();c.ellipse(410,302,55+i*23,11+i*7,0,0,7);c.stroke();}
  const accent=hue[element],x=410,y=284,size=43+random()*45;
  c.fillStyle='#100f1f88';c.beginPath();c.ellipse(x,y+15,size*.88,15,0,0,7);c.fill();
- c.save();c.translate(x,y);c.shadowColor=accent;c.shadowBlur=18;
+ c.save();c.translate(x,y+Math.sin(attack*Math.PI)*18);c.scale(1+Math.sin(attack*Math.PI)*.24,1+Math.sin(attack*Math.PI)*.24);c.shadowColor=accent;c.shadowBlur=18;
  const dark='hsl('+palette+' 28% 22%)', light='hsl('+ridge+' 30% 46%)';
  const scale=.86+size/240;
  c.scale(scale,scale);
@@ -155,7 +155,12 @@ async function roundAd(){
 async function playEffects(next){
  if(!next.effects?.length)return;
  if(!fx){const {makeSpellEffects}=await import('./spell-fx.js?v=3');fx=makeSpellEffects($('vfx'));}
- for(const effect of next.effects)await fx.play(effect);
+ for(const effect of next.effects){
+  if(effect.side==='rival'&&effect.kind==='Attack'){
+   const scene=lastScene??state.scene,level=lastLevel??state.level,element=Object.keys(hue)[scene%5];
+   await Promise.all([fx.play(effect),new Promise(resolve=>{let start;function lunge(t){start??=t;const p=Math.min(1,(t-start)/900);renderScene($('arena'),scene,level,element,p);if(p<1)requestAnimationFrame(lunge);else resolve();}requestAnimationFrame(lunge);})]);
+  }else await fx.play(effect);
+ }
 }
 
 function draw(){
@@ -212,14 +217,7 @@ async function choose(action){
    next=(await api('cast',{seq:state.seq,choice,action})).run;
    deadline=performance.now()+next.remaining;
   }
-  try{
-   if(next.effects?.length){
-    if(!fx){
-     const {makeSpellEffects}=await import('./spell-fx.js?v=3');
-     fx=makeSpellEffects($('vfx'));
-    }
-    for(const effect of next.effects)await fx.play(effect);
-   }
+  try{await playEffects(next);
   }finally{state=next;}
  }catch(error){
   announce(error.message);
