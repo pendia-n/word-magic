@@ -142,18 +142,25 @@ async function api(path,body){
 }
 const announce=text=>{$('notice').textContent=text;};
 let lastScene,lastLevel,adGeneration=0,adTimer;
-const backdropAd=document.createElement('a');backdropAd.hidden=true;backdropAd.target='_blank';backdropAd.rel='noopener noreferrer';backdropAd.setAttribute('aria-label','Sponsored');backdropAd.style.cssText='position:absolute;left:42%;top:9%;width:16%;height:28%;z-index:1;transform:rotate(-3deg);border:4px solid #6b5260;box-shadow:0 3px 12px #0008';
-$('stage').append(backdropAd);
+const backdropAds=Array.from({length:2},(_,i)=>{const a=document.createElement('a');a.hidden=true;a.target='_blank';a.rel='noopener noreferrer';a.setAttribute('aria-label','Sponsored');a.style.cssText='position:absolute;'+(i?'right':'left')+':3%;top:32%;width:17%;height:43%;z-index:1;border:3px solid #6b5260;background:#e8ddcb;box-shadow:0 3px 12px #0008';$('stage').append(a);return a;});
 async function roundAd(){
- const generation=++adGeneration;clearTimeout(adTimer);backdropAd.hidden=true;backdropAd.replaceChildren();
+ const generation=++adGeneration;clearTimeout(adTimer);backdropAds.forEach(a=>{a.hidden=true;a.replaceChildren();});
  if(Math.random()>.35)return;
  const expires=performance.now()+15000;
- try{const response=await fetch('https://balagan.live/api/sponsors/feed?scope=game');const feed=await response.json();const rows=(Array.isArray(feed)?feed:feed.rows??feed.items??[]).filter(row=>row.count&&row.link&&(!row.ends||row.ends*1000>Date.now())&&/^https:\/\//i.test(row.link));if(generation!==adGeneration||!rows.length||performance.now()>=expires)return;const row=rows[Math.floor(Math.random()*rows.length)];const img=document.createElement('img');img.src='https://balagan.live/api/sponsors/media?id='+encodeURIComponent(row.id)+'&n=0';img.alt='Sponsored';img.style.cssText='width:100%;height:100%;object-fit:contain;background:#e8ddcb';backdropAd.href=row.link;backdropAd.append(img);backdropAd.hidden=false;adTimer=setTimeout(()=>backdropAd.hidden=true,expires-performance.now());}catch{}
+ try{const response=await fetch('https://balagan.live/api/sponsors/feed?scope=game');const {rows=[]}=await response.json();const pool=rows.filter(row=>row.count&&/^https:\/\//i.test(row.link)&&(!row.ends||row.ends*1000>Date.now()));if(generation!==adGeneration||performance.now()>=expires)return;
+ const count=Math.min(pool.length,Math.random()<.5?1:2);
+ for(let i=0;i<count;i++){const row=pool.splice(Math.floor(Math.random()*pool.length),1)[0],a=backdropAds[i],img=document.createElement('img');img.src='https://balagan.live/api/sponsors/media?id='+encodeURIComponent(row.id)+'&n=0';img.alt='Sponsored';img.style.cssText='width:100%;height:100%;object-fit:contain';a.href=row.link;a.append(img);a.hidden=false;}
+ adTimer=setTimeout(()=>backdropAds.forEach(a=>a.hidden=true),Math.max(0,expires-performance.now()));}catch{}
+}
+async function playEffects(next){
+ if(!next.effects?.length)return;
+ if(!fx){const {makeSpellEffects}=await import('./spell-fx.js?v=3');fx=makeSpellEffects($('vfx'));}
+ for(const effect of next.effects)await fx.play(effect);
 }
 
 function draw(){
  $('intro').hidden=Boolean(mode);$('game').hidden=!mode;
- if(!mode){++adGeneration;backdropAd.hidden=true;return;}
+ if(!mode){++adGeneration;backdropAds.forEach(a=>a.hidden=true);return;}
  $('level').textContent=(window.balaganText?.('Level {count}',{count:state.level})??'Level '+state.level);
  $('mode').textContent=mode==='practice'?'Free practice':'Paid run · '+state.credited+' tokens credited';
  $('hp').textContent=state.hp+' / '+state.max+(state.playerShield?' · Ward '+state.playerShield:'');
@@ -216,7 +223,7 @@ async function choose(action){
   }finally{state=next;}
  }catch(error){
   announce(error.message);
-  if(mode==='daily')try{state=(await api('run')).run??state;deadline=performance.now()+state.remaining;}catch{}
+  if(mode==='daily')try{const recovered=(await api('run')).run??state;if(recovered.seq!==state.seq)await playEffects(recovered);state=recovered;deadline=performance.now()+state.remaining;}catch{}
  }finally{busy=false;selected=null;draw();}
 }
 let attemptedBackgroundSignIn=false;
