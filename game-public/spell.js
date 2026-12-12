@@ -270,7 +270,7 @@ async function refresh(){
   const response=await api('session');account=response.username;
   $('account').textContent=account?'Signed in as '+account:'';
   $('signin').hidden=Boolean(account);$('daily').hidden=!account;
-  if(!account)checkHubSession();
+  
   if(account){
    const {run}=await api('run');
    $('daily').textContent=run?(run.ended?'Start new run · 15 tokens':'Resume run'):'Start run · 15 tokens';
